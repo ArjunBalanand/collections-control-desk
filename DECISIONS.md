@@ -53,3 +53,18 @@ whichever agent is talking. The cost of this choice is two agents to test, so bo
 set of instructions.
 
 If Sarvam Voice Agents does not work on our account, we will add speech to the text agent.
+
+## The case graph lives in the database, not in LangGraph
+
+Not built yet, but decided. A case moves through stages over several days, such as called,
+promised, kept or broken. That is a graph, and we will write it as one short table of allowed moves.
+
+LangGraph could do this too, and it can save a case for days. We are not using it for two reasons:
+
+- **The bank's record must own the stage.** LangGraph keeps its own saved state, which would be a
+  second copy to keep in step with the collections system.
+- **No model chooses the next stage.** Payments, staff and dates move a case. LangGraph helps most
+  when model steps branch and hand over to each other.
+
+We would choose LangGraph if one case needed several model steps with branches and a pause for
+human approval.
