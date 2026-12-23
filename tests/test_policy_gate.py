@@ -22,6 +22,7 @@ CALLABLE = CaseFacts(
     due_date=date(2026, 12, 30),
     days_late=6,
     unmatched_amount=0,
+    unmatched_payments=(),
     open_ticket=None,
     waiting_for_person=None,
     care_flag=None,

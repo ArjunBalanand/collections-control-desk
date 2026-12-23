@@ -107,6 +107,10 @@ class CallStore:
         )
         return self.session.scalars(query).first()
 
+    def person_is_done(self, case_id: str) -> None:
+        """Clear the handover from every call on this case. The audit store keeps the history."""
+        self.session.execute(update(Call).where(Call.case_id == case_id).values(needs_person=None))
+
     def start(
         self, case_id: str, customer_name: str, language: str, prompt_version: str,
         greeting: str | None = None, channel: str = "text",

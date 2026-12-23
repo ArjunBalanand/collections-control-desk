@@ -92,7 +92,14 @@ def fill(session: Session) -> None:
             )
         )
     # Case 4 promised to pay in two days.
-    session.add(Promise(case_id="CASE04", amount=3_999, pay_by=today + timedelta(days=2)))
+    session.add(
+        Promise(
+            case_id="CASE04",
+            amount=3_999,
+            pay_by=today + timedelta(days=2),
+            covers_up_to=today,
+        )
+    )
     # Case 5 disputes a charge.
     session.add(
         Ticket(
@@ -111,7 +118,13 @@ def fill(session: Session) -> None:
         session.add(Attempt(case_id="CASE07", at=at, result="no answer"))
     # Case 12 broke a promise, so a person takes over.
     session.add(
-        Promise(case_id="CASE12", amount=4_300, pay_by=today - timedelta(days=1), status="broken")
+        Promise(
+            case_id="CASE12",
+            amount=4_300,
+            pay_by=today - timedelta(days=1),
+            covers_up_to=today,
+            status="broken",
+        )
     )
 
 

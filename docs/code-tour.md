@@ -167,6 +167,21 @@ fixed line and marks the case for a person.
 **The model has no memory of its own.** It sees only what we send, so we send the whole
 conversation every time. That is why the history is saved in the model's own format.
 
+### After the call
+
+**`follow_up.py`** answers one question: was the promise kept? `new_status` is the rule. `run` applies it
+to every case, once each morning.
+
+**`human_desk.py`** is the screen for the human team. `build` lists the cases that the policy gate has
+held for a person. `decide` carries out what a person chose and records their name.
+
+### The evals, in `evals/`
+
+**`scenarios.py`** lists the pretend customers: a story, what a good call should do, and what it must not.
+
+**`run.py`** plays and scores them. `run_one` is one whole call. `code_checks` scores what was done, and
+`ask_judge` scores what was said.
+
 ### The voice connection
 
 **`voice.py`** is where Sarvam Voice Agents meets the desk. The drawing at the top of the file shows
@@ -233,6 +248,9 @@ the clock.
 
 **`test_voice.py`** tests the voice connection with a stand-in for Sarvam, and the sign-in. Two of its
 examples are real mistakes from our first Voice Agents test.
+
+**`test_after_the_call.py`** tests promises and the human desk. **`test_evals.py`** tests the scoring
+itself, because a score is only useful if the scoring is right.
 
 **`test_loop.py`** runs whole conversations with a scripted model, which gives replies we wrote. It
 proves that our code does the right thing whatever the model says. It does not show how good the

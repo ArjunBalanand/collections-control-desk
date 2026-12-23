@@ -49,6 +49,14 @@ class DeskSettings:
         self._set("demo_time", value)
 
     @property
+    def demo_days(self) -> int:
+        """How many days ahead the demo is pretending to be."""
+        return int(self._get("demo_days") or 0)
+
+    def move_to_next_day(self) -> None:
+        self._set("demo_days", str(self.demo_days + 1))
+
+    @property
     def broken_system(self) -> str:
         """The system the demo is pretending is down, or "" when all are up."""
         return self._get("broken_system") or ""
@@ -60,7 +68,7 @@ class DeskSettings:
         """Indian time. Every time in the project is Indian time, stored without a zone."""
         # Take the real Indian time, then drop the zone and the fraction of a second.
         now = datetime.now(IST).replace(tzinfo=None, microsecond=0)
-        # In demo mode only the time of day is replaced. The date stays real.
+        now += timedelta(days=self.demo_days)
         if self.demo_time:
             pretend = datetime.strptime(self.demo_time, "%H:%M")
             now = now.replace(hour=pretend.hour, minute=pretend.minute, second=0)

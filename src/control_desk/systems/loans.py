@@ -45,6 +45,16 @@ class LoanSystem:
         query = select(unpaid).where(Instalment.loan_id == loan_id, Instalment.due_date <= up_to)
         return int(self.session.scalar(query))
 
+    def receive(self, loan_id: str, amount: int) -> int:
+        """Pay the oldest instalments first. Returns whatever is left over."""
+        query = select(Instalment).where(Instalment.loan_id == loan_id)
+        for instalment in self.session.scalars(query.order_by(Instalment.due_date)):
+            part = min(amount, instalment.amount - instalment.paid)
+            instalment.paid += part
+            amount -= part
+        self.session.flush()
+        return amount
+
     def oldest_unpaid_date(self, loan_id: str) -> date | None:
         # The oldest instalment that is not fully paid. Banks count days late from this date.
         query = select(func.min(Instalment.due_date)).where(

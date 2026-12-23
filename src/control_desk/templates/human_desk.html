@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Human desk{% endblock %}
+{% block body %}
+<p><a href="/">Back to the worklist</a></p>
+<h1>Human desk</h1>
+<p class="soft">Cases the AI must leave alone until a person has decided.</p>
+{% if problem %}<p class="stop" role="alert">{{ problem }}</p>{% endif %}
+{% if settings.broken_system %}<p class="soft">Cases that could not be checked are missing from this list.</p>{% endif %}
+{% for item in items %}
+{% set facts = item.row.facts %}
+<section class="card" id="{{ item.row.case_id }}">
+  <h2><a href="/cases/{{ item.row.case_id }}">{{ facts.customer_name }}</a></h2>
+  <p class="soft">{{ facts.product }} {{ facts.loan_id }}, ₹{{ "{:,}".format(facts.amount_due) }} due, speaks {{ facts.language }}</p>
+  <p><b>{{ item.row.decision.main_reason }}.</b> {% if item.ticket %}{{ item.ticket.summary }}{% endif %}</p>
+  {% if facts.waiting_for_person %}<p>From the call: {{ facts.waiting_for_person }}</p>{% endif %}
+  {# Enough to recognise a payment. Only the end of the phone number is shown. #}
+  {% for payment in item.payments %}<p>{{ payment.id }}: ₹{{ "{:,}".format(payment.amount) }} by {{ payment.method }} on {{ payment.received_at.strftime("%d %b") }}, from a phone ending {{ payment.payer_phone[-4:] }}</p>{% endfor %}
+  {% if item.payments or item.can_be_closed %}
+  <form method="post" action="/desk/{{ item.row.case_id }}">
+    <input name="by" value="{{ staff_name }}" maxlength="80" placeholder="Your name" aria-label="Your name" required>
+    <input name="note" maxlength="500" placeholder="What you found or did" aria-label="What you found or did">
+    {% if item.payments %}<button class="main" name="action" value="confirm">Link the payment to this loan</button>{% endif %}
+    {% if item.payments and item.ticket %}<button name="action" value="not theirs">Not their payment</button>{% endif %}
+    {% if item.can_be_closed %}<button name="action" value="done">Mark as dealt with</button>{% endif %}
+  </form>
+  {% else %}<p class="soft">Nothing to decide here. The AI will not call while this is true.</p>{% endif %}
+</section>
+{% else %}<p>Nobody needs a person right now.</p>{% endfor %}
+{% endblock %}

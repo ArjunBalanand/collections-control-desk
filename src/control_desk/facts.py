@@ -32,6 +32,7 @@ class CaseFacts:
     due_date: date | None
     days_late: int  # negative means the due date has not arrived
     unmatched_amount: int
+    unmatched_payments: tuple[str, ...]  # their references
     open_ticket: str | None
     waiting_for_person: str | None  # the reason, when an agent has handed the case over
     care_flag: str | None
@@ -108,6 +109,7 @@ def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
         # Subtracting two dates gives a gap in time, and .days turns it into a whole number.
         days_late=(today - due_date).days if due_date else 0,
         unmatched_amount=sum(payment.amount for payment in unmatched),
+        unmatched_payments=tuple(payment.id for payment in unmatched),
         open_ticket=ticket.kind if ticket else None,
         waiting_for_person=CallStore(session).waiting_for_person(case_id),
         care_flag=customer.care_flag,

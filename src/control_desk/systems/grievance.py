@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import JSON, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ..db import Base
@@ -18,6 +18,8 @@ class Ticket(Base):
     kind: Mapped[str]  # dispute, complaint, hardship or payment match
     summary: Mapped[str]
     opened_at: Mapped[datetime]
+    # For a payment match: the payments that staff should look at.
+    payments: Mapped[list] = mapped_column(JSON, default=list)
     closed: Mapped[bool] = mapped_column(default=False)
 
 
@@ -32,7 +34,9 @@ class GrievanceDesk:
         query = select(Ticket).where(Ticket.loan_id == loan_id, Ticket.closed.is_(False))
         return self.session.scalars(query.order_by(Ticket.opened_at)).first()
 
-    def raise_ticket(self, loan_id: str, kind: str, summary: str, at: datetime) -> Ticket:
+    def raise_ticket(
+        self, loan_id: str, kind: str, summary: str, at: datetime, payments: list[str] = ()
+    ) -> Ticket:
         """Open a ticket. If one of the same kind is already open, return that one instead."""
         query = select(Ticket).where(
             Ticket.loan_id == loan_id, Ticket.kind == kind, Ticket.closed.is_(False)
@@ -45,6 +49,7 @@ class GrievanceDesk:
                 kind=kind,
                 summary=summary,
                 opened_at=at,
+                payments=list(payments),
             )
             self.session.add(ticket)
             self.session.flush()

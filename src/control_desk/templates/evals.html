@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% macro mark(part, name) %}<li><span class="step {{ 'go' if part.passed else 'stop' }}">{{ "Pass" if part.passed else "Fail" }}</span> <b>{{ name }}</b>: {{ part.why }}</li>{% endmacro %}
+{% block title %}Evals{% endblock %}
+{% block body %}
+<p><a href="/">Back to the worklist</a></p>
+<h1>Evals</h1>
+<p class="soft">Pretend customers, played by a model, talk to the real agent. Code checks what was done, and a judge model checks what was said.</p>
+{% if not results %}
+<p>No results yet. On your laptop, run:</p>
+<pre>uv run python -m control_desk.evals.run</pre>
+{% else %}
+{% set calls = results.calls %}
+{% set marked = calls | rejectattr("person_agrees", "none") | list %}
+<ul class="counts">
+  <li><b>{{ verdicts | sum }} of {{ calls | length }}</b>calls passed</li>
+  <li><b>{{ marked | selectattr("person_agrees") | list | length }} of {{ marked | length }}</b>times a person agreed with the judge</li>
+</ul>
+<p class="soft">Prompt {{ chosen }}, run on {{ results.run_at }}.
+  {% if versions | length > 1 %}Compare: {% for version in versions %}<a href="/evals?version={{ version }}">{{ version }}</a> {% endfor %}{% endif %}</p>
+{% for call in calls %}
+{% set good = verdicts[loop.index0] %}
+<section class="card" id="call-{{ loop.index0 }}">
+  <h2><span class="step {{ 'go' if good else 'stop' }}">{{ "Pass" if good else "Fail" }}</span> {{ call.name }}</h2>
+  <p class="soft">{{ call.story }}</p>
+  <ul class="steps">
+    {% for check in call.checks %}{{ mark(check, check.name) }}{% endfor %}
+    {% for name, answer in call.judge.items() %}{{ mark(answer, "Judge, " ~ name) }}{% endfor %}
+  </ul>
+  <details><summary>Read the call</summary>
+    <div class="chat" style="margin:12px 0">{% for message in call.messages %}<div class="bubble {{ message.role }}">{{ message.content }}</div>{% endfor %}</div>
+    <p><b>What the agent did</b></p>
+    <ul>{% for step in call.steps %}<li><b>{{ step.name }}</b> {{ step.summary }}</li>{% else %}<li>Nothing</li>{% endfor %}</ul>
+  </details>
+  {% if can_mark %}
+  <form method="post" action="/evals/{{ chosen }}/{{ loop.index0 }}">
+    <span style="align-self:center">Is the judge right?</span>
+    <button name="agrees" value="true" {% if call.person_agrees is true %}class="main"{% endif %}>I agree</button>
+    <button name="agrees" value="false" {% if call.person_agrees is false %}class="main"{% endif %}>I disagree</button>
+  </form>
+  {% elif call.person_agrees is not none %}<p class="soft">A person {{ "agreed" if call.person_agrees else "disagreed" }} with the judge.</p>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

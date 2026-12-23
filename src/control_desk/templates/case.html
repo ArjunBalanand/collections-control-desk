@@ -14,6 +14,9 @@
   <button {% if not voice_ready %}class="main" {% endif %}name="channel" value="text">Start the call in text</button>
 </form>
 {% endif %}
+{% if row.facts and row.facts.amount_due %}
+<form method="post" action="/cases/{{ row.case_id }}/demo-pay"><button>Pretend the customer pays</button></form>
+{% endif %}
 {% if calls %}
 <h2>Calls</h2>
 <div class="scroll"><table>

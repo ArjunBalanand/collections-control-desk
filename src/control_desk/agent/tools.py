@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from ..bank_policy import BankPolicy
 from ..calls import Call, CallStore
+from ..follow_up import covers_up_to
 from ..systems.collections import CollectionsSystem
 from ..systems.crm import Crm
 from ..systems.grievance import GrievanceDesk
@@ -246,7 +247,9 @@ def _payment_found(
     )
     try:
         # The ticket is saved in the same moment as this result, so a dropped call cannot lose it.
-        ticket = GrievanceDesk(ctx.session).raise_ticket(loan.id, "payment match", summary, ctx.now)
+        ticket = GrievanceDesk(ctx.session).raise_ticket(
+            loan.id, "payment match", summary, ctx.now, [payment.id for payment in payments]
+        )
         action = f"Ticket {ticket.id} opened, and further calls are stopped"
     except SystemDown:
         # The money was found, so the calls must stop even if the ticket cannot be raised.
@@ -283,7 +286,9 @@ def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
     amount = ctx.amount_due()
     if amount == 0:
         return refuse("Nothing is due", "Tell the customer that nothing is due.")
-    CollectionsSystem(ctx.session).save_promise(ctx.call.case_id, amount, inputs.pay_by)
+    CollectionsSystem(ctx.session).save_promise(
+        ctx.call.case_id, amount, inputs.pay_by, covers_up_to(ctx.now, ctx.policy)
+    )
     return done(
         f"Promise saved: ₹{amount:,} by {inputs.pay_by:%d %b}",
         amount=amount,

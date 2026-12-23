@@ -14,6 +14,8 @@ import httpx
 URL = "https://api.sarvam.ai/v2/chat/completions"
 # Made for live dialogue. It never spends hidden "reasoning" tokens, so replies start sooner.
 MODEL_NAME = "sarvam-105b-conversations"
+# The same size of model, but it thinks before it answers. Too slow for a call, good for judging one.
+THINKING_MODEL_NAME = "sarvam-105b"
 MAX_REPLY_TOKENS = 400  # enough for a short reply or a tool call, and it caps a runaway reply
 TIMEOUT_SECONDS = 20
 TRIES = 2
@@ -56,19 +58,27 @@ class Model(Protocol):
 
 
 class SarvamModel:
-    def __init__(self, api_key: str | None = None, transport: httpx.BaseTransport | None = None):
+    def __init__(
+        self,
+        api_key: str | None = None,
+        transport: httpx.BaseTransport | None = None,
+        name: str = MODEL_NAME,
+        max_tokens: int = MAX_REPLY_TOKENS,
+    ):
         self.api_key = api_key or os.getenv("SARVAM_API_KEY")
+        self.name, self.max_tokens = name, max_tokens
         self.transport = transport  # only the tests set this, to fake the network
 
     def chat(self, messages: list[dict], tools: list[dict], call_id: str) -> ModelReply:
         if not self.api_key:
             raise ModelError("SARVAM_API_KEY is not set")
         body = {
-            "model": MODEL_NAME,
+            "model": self.name,
             "messages": messages,
-            "tools": tools,
-            "max_tokens": MAX_REPLY_TOKENS,
+            "max_tokens": self.max_tokens,
         }
+        if tools:
+            body["tools"] = tools
         headers = {
             "api-subscription-key": self.api_key,
             # Keeps one conversation on one server, which can make later turns faster.

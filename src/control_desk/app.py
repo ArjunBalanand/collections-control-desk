@@ -1,5 +1,6 @@
 """The web pages. Run with: uv run uvicorn control_desk.app:app --reload"""
 
+import os
 from collections import Counter
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -9,15 +10,17 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import seed, sign_in, voice, worklist
+from . import follow_up, human_desk, seed, sign_in, voice, worklist
 from .agent import loop, prompt
 from .agent.model import Model, SarvamModel
 from .calls import CallStore
 from .db import Base, SessionLocal, engine
+from .evals import run as evals
 from .policy_gate import NextStep
 from .systems.audit import AuditStore
 from .systems.collections import CollectionsSystem
-from .systems.outage import CAN_FAIL
+from .systems.loans import LoanSystem
+from .systems.outage import CAN_FAIL, SystemDown
 from .systems.settings import DeskSettings
 from .web import POLICY, AgentDb, Db, call_values, find_call, page
 
@@ -144,6 +147,81 @@ def end_call(call_id: str, session: Db, dropped: Annotated[bool, Form()] = False
     return RedirectResponse(f"/calls/{call_id}", status_code=303)
 
 
+# The human team's screen.
+def desk_page(request: Request, session: Db, problem: str = "", status_code: int = 200):
+    shown = page(
+        request,
+        "human_desk.html",
+        session,
+        items=human_desk.build(session, POLICY),
+        # Remembered in the sign-in cookie, so nobody types their name twice.
+        staff_name=request.session.get("name", ""),
+        problem=problem,
+    )
+    shown.status_code = status_code
+    return shown
+
+
+@app.get("/desk")
+def show_desk(request: Request, session: Db):
+    return desk_page(request, session)
+
+
+@app.post("/desk/{case_id}")
+def save_decision(
+    request: Request,
+    case_id: str,
+    session: Db,
+    action: Annotated[Literal["confirm", "not theirs", "done"], Form()],
+    by: Annotated[str, Form(max_length=80)] = "",
+    note: Annotated[str, Form(max_length=500)] = "",
+):
+    if CollectionsSystem(session).get(case_id) is None:
+        raise HTTPException(404, "No such case")
+    request.session["name"] = by.strip()
+    try:
+        # begin_nested undoes a half-finished decision, so money is never linked but not counted.
+        with session.begin_nested():
+            human_desk.decide(session, case_id, action, by, note, POLICY)
+    except (human_desk.NotAllowed, SystemDown) as problem:
+        return desk_page(request, session, str(problem), 409)
+    return RedirectResponse("/desk", status_code=303)
+
+
+# The evals page: how the agent did with each pretend customer.
+@app.get("/evals")
+def show_evals(request: Request, session: Db, version: str = ""):
+    versions = evals.versions()
+    # Only a name from the list is ever opened, so the address cannot be used to read other files.
+    chosen = version if version in versions else versions[-1] if versions else None
+    results = evals.load(chosen) if chosen else None
+    return page(
+        request,
+        "evals.html",
+        session,
+        versions=versions,
+        chosen=chosen,
+        results=results,
+        verdicts=[evals.passed(call) for call in results["calls"]] if results else [],
+        questions=evals.QUESTIONS,
+        # Online, the file would be lost at the next restart. So marks are made on your own laptop.
+        can_mark=not os.getenv("RENDER"),
+    )
+
+
+# Whether a person agrees with the judge. If they often disagree, the judge cannot be trusted.
+@app.post("/evals/{version}/{number}")
+def mark_judge(version: str, number: int, agrees: Annotated[bool, Form()]):
+    if os.getenv("RENDER") or version not in evals.versions():
+        raise HTTPException(404, "Marks are saved only on your own laptop")
+    results = evals.load(version)
+    if not 0 <= number < len(results["calls"]):
+        raise HTTPException(404, "No such call")
+    results["calls"][number]["person_agrees"] = agrees
+    evals.save(version, results)
+    return RedirectResponse(f"/evals?version={version}#call-{number}", status_code=303)
+
+
 # POST pages change something, then send the browser back to the worklist.
 # Status 303 means "now load that page", so a refresh does not repeat the change.
 @app.post("/record")
@@ -172,6 +250,31 @@ def set_demo_time(session: Db, time: Annotated[str, Form()] = ""):
         raise HTTPException(422, "Use a time such as 19:05")
     AuditStore(session).add(settings.now(), "demo time", time=time or "real")
     return RedirectResponse("/", status_code=303)
+
+
+# Pretend that a day has passed, and do what the bank would do each morning.
+@app.post("/demo-next-day")
+def next_day(session: Db):
+    settings = DeskSettings(session)
+    settings.move_to_next_day()
+    AuditStore(session).add(settings.now(), "demo day", days=settings.demo_days)
+    follow_up.run(session, POLICY)
+    return RedirectResponse("/", status_code=303)
+
+
+# Pretend that the customer used the payment link. The loan system hears about it at once.
+@app.post("/cases/{case_id}/demo-pay")
+def pretend_payment(case_id: str, session: Db):
+    if CollectionsSystem(session).get(case_id) is None:
+        raise HTTPException(404, "No such case")
+    facts = worklist.judge(session, case_id, POLICY).facts
+    if facts and facts.amount_due:
+        LoanSystem(session).receive(facts.loan_id, facts.amount_due)
+        AuditStore(session).add(
+            facts.now, "payment received", case_id, summary=f"₹{facts.amount_due:,} (simulated)"
+        )
+        follow_up.check(session, case_id, POLICY)
+    return RedirectResponse(f"/cases/{case_id}", status_code=303)
 
 
 # Pretend that one system is down, to show what the desk does about it.

@@ -6,7 +6,7 @@ A payment with no loan_id is unmatched. The money arrived, but nobody has linked
 from datetime import date, datetime, time, timedelta
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ..db import Base
@@ -72,6 +72,23 @@ class PaymentsHub:
         if reference is None:
             return list(payments)
         return [payment for payment in payments if plain(payment.id).endswith(plain(reference))]
+
+    def unmatched(self, references: list[str]) -> list[Payment]:
+        """These payments, leaving out any that somebody has linked in the meantime."""
+        query = select(Payment).where(Payment.id.in_(references), Payment.loan_id.is_(None))
+        return list(self.session.scalars(query.order_by(Payment.received_at)))
+
+    def link(self, reference: str, loan_id: str) -> bool:
+        """Link a payment to a loan. False if someone else was quicker.
+
+        The check and the change are one command, so two people cannot both link it.
+        """
+        command = (
+            update(Payment)
+            .where(Payment.id == reference, Payment.loan_id.is_(None))
+            .values(loan_id=loan_id)
+        )
+        return self.session.execute(command).rowcount == 1
 
     def live_link(self, loan_id: str, amount: int, at: datetime) -> PaymentLink:
         """Return the live link for this amount, or make one. Asking twice never makes two."""

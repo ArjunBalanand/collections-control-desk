@@ -42,9 +42,21 @@ Voice calls need a public link, because Sarvam must be able to reach the tools.
 4. `agent/loop.py` runs the conversation. The model asks for tools, and our code runs them.
 5. `agent/tools.py` holds the six tools. Each checks its own rules.
 6. `agent/reply_check.py` reads every reply before the customer sees it.
-7. `voice.py` connects Sarvam Voice Agents to the same tools and rules.
-8. `calls.py` saves the conversation and every step.
-9. `app.py` shows the pages.
+7. `follow_up.py` checks each morning whether promises were kept.
+8. `human_desk.py` lists what needs a person and saves what they decide, with their name.
+9. `evals/` plays pretend customers against the agent and scores each call.
+10. `voice.py` connects Sarvam Voice Agents to the same tools and rules.
+11. `calls.py` saves the conversation and every step.
+12. `app.py` shows the pages.
+
+## Score the agent
+
+```
+uv run python -m control_desk.evals.run
+```
+
+This needs your Sarvam key. Fourteen pretend customers talk to the agent. Read the results on the Evals
+page, and mark whether you agree with the judge.
 
 ## See it fail safely
 
@@ -60,8 +72,7 @@ The numbers a bank would choose, such as calls per day, are in `bank_policy.py`.
 ## Not built yet
 
 - A real voice call. The connection has only been tested with a stand-in for Sarvam
-- Following up promises and payments, and the human desk page
-- Evals with simulated borrowers
+- A first eval run. The code is tested with scripted models, but no real results exist yet
 
 See [DECISIONS.md](DECISIONS.md) for the reasons behind each choice, and the
 [code tour](docs/code-tour.md) for an explanation of every file.

@@ -80,7 +80,7 @@ In our first test of Sarvam Voice Agents, with a short prompt and no tools, the 
 serious failure for a bank, because the customer stops worrying about a problem nobody is fixing.
 
 We deal with it in three places. The prompt forbids it. The reply check compares claims such as
-"I have noted that" with the tools that really succeeded. The evals will count claims with no tool.
+"I have noted that" with the tools that really succeeded. The judge in the evals looks for claims with no tool.
 No tool returns a callback time, so any stated time is treated as made up.
 
 ## Hosting: Render, with Postgres
@@ -89,20 +89,46 @@ One small web app and one database are enough for a demo, and `render.yaml` desc
 the smallest plan because the free one goes to sleep, and a tool that takes a minute to wake would
 ruin a phone call. The demo has one shared password. Each new version resets the demo data.
 
-## The case graph lives in the database, not in LangGraph
+## No case graph, and no LangGraph
 
-Not built yet, but decided. A case moves through stages over several days, such as called,
-promised, kept or broken. That is a graph, and we will write it as one short table of allowed moves.
+We first planned a graph of stages for each case, such as called, promised, kept and broken. We did not
+need it. A stored stage can go out of date: the case says "promised" while the money has already come.
+Instead, the desk reads the facts again each time and works out the next step from them. The only thing
+stored is the promise itself, which is open, kept, broken or replaced.
 
-LangGraph could do this too, and it can save a case for days. We are not using it for two reasons:
+LangGraph could hold such stages for days, and it helps when several model steps branch and hand over to
+each other. Here one model talks, and plain rules decide everything else. We would choose LangGraph if one
+case needed several model steps with branches and a pause for approval in the middle.
 
-- **The bank's record must own the stage.** LangGraph keeps its own saved state, which would be a
-  second copy to keep in step with the collections system.
-- **No model chooses the next stage.** Payments, staff and dates move a case. LangGraph helps most
-  when model steps branch and hand over to each other.
+## A promise is checked by date and money, not by AI
 
-We would choose LangGraph if one case needed several model steps with branches and a pause for
-human approval.
+`follow_up.py` runs once each morning. Whether money came is a fact, so no model is asked. If a bank system
+is down, it decides nothing and looks again the next day. A promise is not called broken while a payment is
+waiting to be linked, because that money may be theirs.
+
+## The agent finds a payment, and only a person links it
+
+Linking money to the wrong loan is hard to undo, and someone must be answerable for it. So the agent has no
+tool for it. On the human desk, a person confirms with their name, and the audit store keeps it.
+
+- **The desk adds no rules of its own.** It lists the cases that the policy gate has already held.
+- **"Not their payment" does not restart calls.** The customer still believes they paid. The case becomes a
+  dispute, so the AI cannot ring and ask for the money again.
+
+## Evals: code checks what was done, a model checks what was said
+
+Fourteen pretend customers, played by a model, talk to the real agent. The tests show that our code is right
+whatever the model says. The evals show whether the model itself does a good job.
+
+- **Code scores the actions,** because there is a right answer: which tools ran, and what was said before
+  the customer was verified.
+- **A judge model scores the words,** because "respectful" and "clear" have no exact test.
+- **A person checks the judge.** The evals page records whether we agree with it. The agent, the customer
+  and the judge are all Sarvam models, so they may share the same blind spots.
+- **Results are saved for each prompt version,** so a change to the prompt can be compared with the last one.
+
+Recorded calls would be better than pretend customers, because real people are less predictable. We have
+none yet, and a bank pilot would provide them.
 
 ## Which model does what
 
@@ -111,6 +137,9 @@ human approval.
 | Deciding who may be called | None | It is a rule with a right answer |
 | The text conversation | `sarvam-105b-conversations` | Made for live dialogue. It never uses reasoning tokens, so replies start sooner |
 | Checking each reply | None | Word and number checks are fast and give the same answer every time |
+| Playing the customer in evals | `sarvam-105b-conversations` | It is made for natural talk |
+| Judging a call in evals | `sarvam-105b` | It thinks before it answers. That is too slow for a call, but good for judging one |
+| Whether a promise was kept | None | Money either came or it did not |
 | The outcome of a call | None | It comes from which tools succeeded, not from what was said |
 
 ## The loan facts are withheld, not just marked private
@@ -178,6 +207,8 @@ Huang, Yang and Zhang, "How Good is AI at Twisting Arms?",
 | The voice agent says something wrong | It is flagged and a person follows up. It cannot be unsaid |
 | Sarvam's voice service does not answer | The page says so, and the call can be tried again or held in text |
 | Someone without the token calls our tools | Refused. With no token set on the server, everyone is refused |
+| A bank system is down when promises are checked | Nothing is decided. The next run looks again |
+| Two people link the same payment | The first one counts, and the second is told |
 | The line drops | The call closes. What the tools did stands, and the call counts towards the limit |
 | Send is pressed twice | Only one reply runs at a time |
 | The kill switch or closing time arrives in mid-call | The agent says goodbye at the next message |
@@ -186,7 +217,7 @@ Huang, Yang and Zhang, "How Good is AI at Twisting Arms?",
 
 It stops threats, amounts that no tool returned, and claims with no tool behind them. It
 does not understand meaning, so a vague wrong promise in polite words could pass. No tool could
-carry such a promise out, and the evals will look for them.
+carry such a promise out, and the judge in the evals looks for them.
 
 ## Three kinds of state, kept apart
 
@@ -207,5 +238,8 @@ All three are in the database. A restart in mid-call loses nothing.
 - **Recordings.** Store call audio for the six months that RBI asks for.
 - **The audit store.** Block changes in the database itself, not only in our code.
 - **Languages.** Have native speakers check the fixed lines, and test the reply check in each one.
+- **Follow-up on a schedule.** The host would run it each morning. In the demo a button does.
+- **Linking money.** The payment and the loan are changed together in our one database. Two real
+  systems would need a way to finish or undo a half-done change.
 - **Scale.** Gather facts in bulk, and run calls from a queue.
 - **Monitoring.** Watch rule stops, handovers and complaints, and alert when they rise.

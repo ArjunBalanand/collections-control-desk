@@ -10,11 +10,18 @@
     <input type="hidden" name="paused" value="{{ 'false' if settings.calling_paused else 'true' }}">
     <button>{{ "Resume calling" if settings.calling_paused else "Stop all calling" }}</button>
   </form>
+  <a class="button" href="/desk">Open the human desk</a>
+  <a class="button" href="/evals">See the evals</a>
+</div>
+{# Everything in this second row is for the demo only, and a real desk would not have it. #}
+<div class="bar demo">
+  <span class="soft">Demo controls</span>
   <form method="post" action="/demo-time">
     <label for="time">Pretend it is</label>
     <input id="time" type="time" name="time" value="{{ settings.demo_time }}">
     <button>Set time</button>
   </form>
+  <form method="post" action="/demo-next-day"><button>Move to the next day</button></form>
   {% include "_failure.html" %}
   <form method="post" action="/demo-reset"><button>Start the demo again</button></form>
 </div>
