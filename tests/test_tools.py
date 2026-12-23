@@ -10,6 +10,7 @@ from control_desk.agent.tools import Context, run_and_record, run_tool
 from control_desk.bank_policy import BankPolicy
 from control_desk.calls import CallStore
 from control_desk.systems.collections import CollectionsSystem, Promise
+from control_desk.systems.crm import Crm
 from control_desk.systems.grievance import GrievanceDesk, Ticket
 from control_desk.systems.loans import Instalment
 from control_desk.systems.payments import Payment, PaymentLink
@@ -57,6 +58,11 @@ def test_a_wrong_birth_date_releases_nothing(ctx):
     result = use(ctx, "verify_customer", speaking_to_customer=True, birth_date="1990-01-01")
     assert not result.ok and not ctx.call.verified
     assert "18200" not in result.as_json() and "1983" not in result.as_json()
+
+
+def test_the_crm_hands_out_no_birth_date(ctx):
+    contact = Crm(ctx.session).get("CU03")
+    assert contact.name == "Imran Shaikh" and not hasattr(contact, "birth_date")
 
 
 def test_guessing_is_cut_off_even_if_the_third_guess_is_right(ctx):

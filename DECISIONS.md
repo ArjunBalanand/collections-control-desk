@@ -203,7 +203,7 @@ All three are in the database. A restart in mid-call loses nothing.
   the demo controls would go.
 - **Database changes.** Tables would change step by step and keep the data. The demo starts again.
 - **Stronger identity checks.** A date of birth is easy for a relative to know.
-- **Personal data.** Mask it in the trace, limit who can read transcripts, and delete on schedule.
+- **Personal data.** Mask it in the transcript and the trace (a date of birth is visible there today), limit who can read transcripts, and delete on schedule.
 - **Recordings.** Store call audio for the six months that RBI asks for.
 - **The audit store.** Block changes in the database itself, not only in our code.
 - **Languages.** Have native speakers check the fixed lines, and test the reply check in each one.

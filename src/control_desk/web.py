@@ -77,6 +77,7 @@ def call_values(session: Session, call: Call) -> dict:
         ],
         "steps": steps,
         "rupees": sum(step.rupees for step in steps),
-        # Read straight from the table, so the tester's notes still show when the CRM is "down".
+        # Demo only: the tester plays the customer, so the page shows them the birth date. Reading
+        # the table directly also keeps the note visible when the CRM is "down".
         "customer": session.get(Customer, loan.customer_id),
     }
