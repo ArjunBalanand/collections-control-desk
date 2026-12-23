@@ -17,7 +17,7 @@ EXPECTED = {
     "CASE09": NextStep.HUMAN,  # 43 days late
     "CASE10": NextStep.CALL,  # due in two days
     "CASE11": NextStep.HUMAN,  # no consent record
-    "CASE12": NextStep.CALL,  # broke a promise
+    "CASE12": NextStep.HUMAN,  # broke a promise
 }
 
 

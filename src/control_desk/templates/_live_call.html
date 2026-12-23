@@ -1,0 +1,23 @@
+{# The part of the call page that changes. It is replaced as a whole after every step. #}
+<div id="live" data-status="{{ call.status }}" class="call">
+  <section class="box">
+    <div class="chat" id="chat">
+      {% for message in messages %}<div class="bubble {{ message.role }}">{{ message.content }}</div>{% endfor %}
+    </div>
+  </section>
+  <section class="box">
+    <p><b>What the agent did</b><br><span class="soft">
+      {{ "Customer verified" if call.verified else "Customer not verified" }}, model cost about ₹{{ "%.3f" | format(rupees) }}, prompt {{ call.prompt_version }}</span></p>
+    {% if call.outcome %}<p><b>Outcome:</b> {{ call.outcome | capitalize }}{{ " (call dropped)" if call.status == "dropped" }}</p>{% endif %}
+    {% if call.needs_person %}<p><b>Waiting for a person:</b> {{ call.needs_person }}</p>{% endif %}
+    <ol class="steps" id="steps">
+      {% for step in steps %}
+      <li>
+        <span class="step {{ '' if step.kind == 'model' and step.ok else 'go' if step.ok else 'stop' }}">{{ step.name if step.kind == "tool" else step.kind | capitalize }}</span>
+        {{ step.summary }}
+        <details><summary>{{ step.milliseconds }} ms, details</summary><pre>{{ step.detail | tojson(indent=2) }}</pre></details>
+      </li>
+      {% else %}<li class="soft">Nothing yet. Reply to the greeting to start.</li>{% endfor %}
+    </ol>
+  </section>
+</div>

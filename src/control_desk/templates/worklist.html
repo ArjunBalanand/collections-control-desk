@@ -15,6 +15,8 @@
     <input id="time" type="time" name="time" value="{{ settings.demo_time }}">
     <button>Set time</button>
   </form>
+  {% include "_failure.html" %}
+  <form method="post" action="/demo-reset"><button>Start the demo again</button></form>
 </div>
 <div class="scroll"><table>
 <thead><tr><th>Customer</th><th class="num">Due</th><th class="num">Days late</th><th>Next step</th><th>Reason</th></tr></thead>
@@ -22,9 +24,13 @@
 {# One table row per case. Green is used only for customers who may be called. #}
 {% for row in rows %}
 <tr>
-  <td><a href="/cases/{{ row.facts.case_id }}">{{ row.facts.customer_name }}</a><br><span class="soft">{{ row.facts.product }}, {{ row.facts.language }}</span></td>
+  {% if row.facts %}
+  <td><a href="/cases/{{ row.case_id }}">{{ row.facts.customer_name }}</a><br><span class="soft">{{ row.facts.product }}, {{ row.facts.language }}</span></td>
   <td class="num">₹{{ "{:,}".format(row.facts.amount_due) }}</td>
   <td class="num">{{ row.facts.days_late if row.facts.days_late >= 0 else "Not due yet" }}</td>
+  {% else %}
+  <td><a href="/cases/{{ row.case_id }}">{{ row.case_id }}</a></td><td class="num">Unknown</td><td class="num">Unknown</td>
+  {% endif %}
   <td class="step {{ 'go' if row.decision.may_call }}">{{ row.decision.next_step }}</td>
   <td>{{ row.decision.main_reason }}</td>
 </tr>

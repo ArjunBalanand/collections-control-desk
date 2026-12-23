@@ -1,0 +1,10 @@
+{# The control that pretends a system is down. Used on the worklist and on the call page. #}
+<form method="post" action="/demo-failure">
+  <label for="system">Pretend this is down</label>
+  <select id="system" name="system">
+    <option value="">Nothing</option>
+    {% for name in can_fail %}<option {{ "selected" if name == settings.broken_system }}>{{ name }}</option>{% endfor %}
+  </select>
+  {% if call %}<input type="hidden" name="back_to" value="{{ call.id }}">{% endif %}
+  <button>Set</button>
+</form>

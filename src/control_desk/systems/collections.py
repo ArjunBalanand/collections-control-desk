@@ -31,7 +31,7 @@ class Promise(Base):
     case_id: Mapped[str] = mapped_column(ForeignKey("collections_case.id"))
     amount: Mapped[int]
     pay_by: Mapped[date]
-    status: Mapped[str] = mapped_column(default="open")  # open, kept or broken
+    status: Mapped[str] = mapped_column(default="open")  # open, kept, broken or replaced
 
 
 # The adapter for this system.
@@ -56,3 +56,32 @@ class CollectionsSystem:
         # If there is ever more than one open promise, use the one with the latest date.
         query = select(Promise).where(Promise.case_id == case_id, Promise.status == "open")
         return self.session.scalars(query.order_by(Promise.pay_by.desc())).first()
+
+    def has_broken_promise(self, case_id: str, today: date) -> bool:
+        """True if a promised day has gone by. A promise still marked open counts too."""
+        late_or_broken = (Promise.status == "broken") | (
+            (Promise.status == "open") & (Promise.pay_by < today)
+        )
+        query = select(Promise.id).where(Promise.case_id == case_id, late_or_broken)
+        return self.session.scalars(query).first() is not None
+
+    def add_attempt(self, case_id: str, at: datetime) -> Attempt:
+        attempt = Attempt(case_id=case_id, at=at, result="in progress")
+        self.session.add(attempt)
+        self.session.flush()  # flush sends it to the database now, which gives it an id
+        return attempt
+
+    def set_attempt_result(self, attempt_id: int, result: str) -> None:
+        self.session.get(Attempt, attempt_id).result = result
+
+    def save_promise(self, case_id: str, amount: int, pay_by: date) -> Promise:
+        """Save a promise. The same promise twice is kept once, and a new date replaces the old."""
+        current = self.open_promise(case_id)
+        if current and (current.amount, current.pay_by) == (amount, pay_by):
+            return current
+        if current:
+            current.status = "replaced"
+        promise = Promise(case_id=case_id, amount=amount, pay_by=pay_by)
+        self.session.add(promise)
+        self.session.flush()
+        return promise

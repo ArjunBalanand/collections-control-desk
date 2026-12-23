@@ -4,13 +4,13 @@ About 40 minutes. By the end you should be able to explain how the desk decides 
 
 ## 1. Run it (5 minutes)
 
-Follow "Run it" in the README. If it is outside calling hours, set "Pretend it is" to 11:00.
-You should see 4 customers marked Call.
+Follow "Run it" in the README. You can do slice 1 without a Sarvam key. If it is outside calling hours, set "Pretend it is" to 11:00.
+You should see 3 customers marked Call.
 
 ## 2. Try it (10 minutes)
 
 - Open **Priya Nair**. She is 9 days late but will not be called. Find the rule that stopped it.
-- Set the time to 19:05. All 4 Call rows change to Wait. Priya's does not. Why?
+- Set the time to 19:05. All 3 Call rows change to Wait. Priya's does not. Why?
 - Set it back to 11:00, press **Stop all calling**, look at the list, then resume calling.
 - Press **Record these decisions** and open any customer. The decision is now in the history.
 

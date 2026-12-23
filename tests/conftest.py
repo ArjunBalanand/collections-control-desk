@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -5,9 +7,39 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from control_desk import seed
-from control_desk.app import app, get_session
+from control_desk.agent.model import ModelReply, ToolCall
+from control_desk.app import app, get_agent_session, get_model, get_session
 from control_desk.db import Base
 from control_desk.systems.settings import DeskSettings
+
+
+class ScriptedModel:
+    """Stands in for Sarvam's model. It gives the replies we list, in order.
+
+    This tests our loop, tools and checks, and not how clever the model is. The evals do that.
+    """
+
+    def __init__(self):
+        self.script = []
+        self.seen = []  # what the loop sent each time
+
+    def will(self, *replies):
+        self.script = list(replies)
+
+    def chat(self, messages, tools, call_id):
+        self.seen.append(messages)
+        reply = self.script.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def says(text: str) -> ModelReply:
+    return ModelReply(text=text, tokens_in=1000, tokens_out=20)
+
+
+def uses(name: str, **inputs) -> ModelReply:
+    return ModelReply(text="", tool_calls=[ToolCall("t1", name, json.dumps(inputs))])
 
 
 @pytest.fixture
@@ -25,12 +57,23 @@ def session_maker():
 
 
 @pytest.fixture
-def page(session_maker):
+def model():
+    return ScriptedModel()
+
+
+@pytest.fixture
+def page(session_maker, model):
     def test_session():
         with session_maker.begin() as session:
             yield session
 
+    def test_agent_session():
+        with session_maker() as session:
+            yield session
+
     app.dependency_overrides[get_session] = test_session
+    app.dependency_overrides[get_agent_session] = test_agent_session
+    app.dependency_overrides[get_model] = lambda: model
     # No "with": that would run the startup code against the real database file.
     yield TestClient(app)
     app.dependency_overrides.clear()

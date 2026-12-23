@@ -18,5 +18,7 @@ class BankPolicy:
     longest_call_minutes: int = 10  # Bank: a call must be able to finish before closing time
     max_attempts_per_day: int = 2  # Bank: RBI bars excessive calling but we found no number
     max_attempts_per_week: int = 5  # Bank
+    longest_promise_days: int = 7  # Bank: a promise must fall within this many days
+    max_identity_tries: int = 2  # Bank: wrong birth dates allowed before a person takes over
     remind_days_before_due: int = 3  # Bank
     hand_over_after_days_late: int = 30  # Bank: older cases go to a specialist team

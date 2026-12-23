@@ -1,10 +1,24 @@
 {% extends "base.html" %}
-{% block title %}{{ row.facts.customer_name }}{% endblock %}
+{% set name = row.facts.customer_name if row.facts else row.case_id %}
+{% block title %}{{ name }}{% endblock %}
 {% block body %}
 <p><a href="/">Back to the worklist</a></p>
-<h1>{{ row.facts.customer_name }}</h1>
-<p class="soft">{{ row.facts.product }} {{ row.facts.loan_id }}, speaks {{ row.facts.language }}, ₹{{ "{:,}".format(row.facts.amount_due) }} due</p>
+<h1>{{ name }}</h1>
+{% if row.facts %}<p class="soft">{{ row.facts.product }} {{ row.facts.loan_id }}, speaks {{ row.facts.language }}, ₹{{ "{:,}".format(row.facts.amount_due) }} due</p>{% endif %}
 <p><span class="step {{ 'go' if row.decision.may_call }}">{{ row.decision.next_step }}.</span> {{ row.decision.main_reason }}.</p>
+{# The button only appears when the gate says yes, and the server runs the gate again when it is pressed. #}
+{% if row.decision.may_call %}
+<form method="post" action="/cases/{{ row.case_id }}/call"><button class="main">Start the call</button></form>
+{% endif %}
+{% if calls %}
+<h2>Calls</h2>
+<div class="scroll"><table>
+<thead><tr><th>Started</th><th>Status</th><th>Outcome</th><th></th></tr></thead><tbody>
+{% for call in calls %}
+<tr><td>{{ call.started_at.strftime("%d %b, %H:%M") }}</td><td>{{ call.status | capitalize }}</td><td>{{ (call.outcome or "In progress") | capitalize }}</td><td><a href="/calls/{{ call.id }}">Open</a></td></tr>
+{% endfor %}
+</tbody></table></div>
+{% endif %}
 <h2>Rules checked</h2>
 <div class="scroll"><table>
 <thead><tr><th>Rule</th><th>Result</th><th>What we found</th><th>Where the rule comes from</th></tr></thead>
@@ -16,9 +30,9 @@
 </tbody></table></div>
 <h2>History</h2>
 {% if history %}<div class="scroll"><table>
-<thead><tr><th>When</th><th>Event</th><th>Outcome</th></tr></thead><tbody>
+<thead><tr><th>When</th><th>Event</th><th>What happened</th></tr></thead><tbody>
 {% for entry in history %}
-<tr><td class="num" style="text-align:left">{{ entry.at.strftime("%d %b, %H:%M") }}</td><td>{{ entry.event | capitalize }}</td><td>{{ entry.detail.next_step }}: {{ entry.detail.reason }}</td></tr>
+<tr><td style="white-space:nowrap">{{ entry.at.strftime("%d %b, %H:%M") }}</td><td>{{ entry.event | capitalize }}</td><td>{{ entry.detail.summary }}</td></tr>
 {% endfor %}
 </tbody></table></div>
 {% else %}<p class="soft">Nothing recorded yet.</p>{% endif %}

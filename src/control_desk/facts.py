@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy.orm import Session
 
 from .bank_policy import BankPolicy
+from .calls import CallStore
 from .systems.collections import CollectionsSystem
 from .systems.consent import ConsentRegistry
 from .systems.crm import Crm
@@ -31,11 +32,13 @@ class CaseFacts:
     days_late: int  # negative means the due date has not arrived
     unmatched_amount: int
     open_ticket: str | None
+    waiting_for_person: str | None  # the reason, when an agent has handed the case over
     care_flag: str | None
     voice_allowed: bool | None  # None means the registry has no record
     attempts_today: int
     attempts_this_week: int
     promise_pay_by: date | None
+    broke_promise: bool
 
 
 class MissingRecord(Exception):
@@ -90,6 +93,7 @@ def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
         days_late=(today - due_date).days if due_date else 0,
         unmatched_amount=sum(payment.amount for payment in unmatched),
         open_ticket=ticket.kind if ticket else None,
+        waiting_for_person=CallStore(session).waiting_for_person(case_id),
         care_flag=customer.care_flag,
         voice_allowed=ConsentRegistry(session).voice_allowed(customer.id),
         attempts_today=collections.attempts_between(case_id, start_of_today, now),
@@ -98,4 +102,5 @@ def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
             case_id, start_of_today - timedelta(days=6), now
         ),
         promise_pay_by=promise.pay_by if promise else None,
+        broke_promise=collections.has_broken_promise(case_id, today),
     )

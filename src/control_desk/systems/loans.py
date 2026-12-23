@@ -6,6 +6,7 @@ from sqlalchemy import ForeignKey, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ..db import Base
+from .outage import require_up
 
 
 # One row per loan. The loan points at a customer by id. The name and phone live in the CRM.
@@ -31,6 +32,7 @@ class Instalment(Base):
 # With a real bank, each method would call the core banking API and return the same thing.
 class LoanSystem:
     def __init__(self, session: Session):
+        require_up(session, "Loan system")
         self.session = session
 
     def get(self, loan_id: str) -> Loan | None:

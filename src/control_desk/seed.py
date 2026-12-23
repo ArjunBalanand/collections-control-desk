@@ -5,10 +5,11 @@ It deletes everything first, so it refuses to touch a database that is not marke
 """
 
 import os
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy.orm import Session
 
+from . import calls  # noqa: F401  (its tables must be known before they can be emptied)
 from .db import Base, SessionLocal, engine
 from .systems.collections import Attempt, Case, Promise
 from .systems.consent import ConsentRecord
@@ -46,7 +47,13 @@ def fill(session: Session) -> None:
         customer_id, loan_id, case_id = f"CU{number:02}", f"LN{number:02}", f"CASE{number:02}"
         # These numbers cannot be dialled: no Indian mobile number starts with 0.
         phone = f"+9100000000{number:02}"
-        session.add(Customer(id=customer_id, name=name, phone=phone, language=language))
+        # An easy pattern, so a tester can remember it: customer 3 was born on 3 March 1983.
+        birth_date = date(1980 + number, number, number)
+        session.add(
+            Customer(
+                id=customer_id, name=name, phone=phone, language=language, birth_date=birth_date
+            )
+        )
         session.add(Loan(id=loan_id, customer_id=customer_id, product=product))
         session.add(Case(id=case_id, loan_id=loan_id))
         if number != 11:  # case 11 has no consent record
@@ -65,17 +72,36 @@ def fill(session: Session) -> None:
             received_at=yesterday,
         )
     )
+    # Case 3 also paid, but from a relative's phone. The desk cannot see that before the call.
+    # The agent finds it when the customer gives the reference.
+    session.add(
+        Payment(
+            id="UPI-7752",
+            payer_phone="+910000000099",
+            amount=18_200,
+            method="UPI",
+            received_at=yesterday,
+        )
+    )
     # Case 4 promised to pay in two days.
     session.add(Promise(case_id="CASE04", amount=3_999, pay_by=today + timedelta(days=2)))
     # Case 5 disputes a charge.
-    session.add(Ticket(id="GR-101", loan_id="LN05", kind="dispute", opened_at=yesterday))
+    session.add(
+        Ticket(
+            id="GR-101",
+            loan_id="LN05",
+            kind="dispute",
+            summary="Says the late fee was charged twice",
+            opened_at=yesterday,
+        )
+    )
     # Case 6 has had a death in the family.
     session.get(Customer, "CU06").care_flag = "bereavement"
     # Case 7 has been called five times in the last week.
     for days_ago in range(1, 6):
         at = datetime.combine(today - timedelta(days=days_ago), time(10, 30))
         session.add(Attempt(case_id="CASE07", at=at, result="no answer"))
-    # Case 12 broke a promise, so it is ready for a new call.
+    # Case 12 broke a promise, so a person takes over.
     session.add(
         Promise(case_id="CASE12", amount=4_300, pay_by=today - timedelta(days=1), status="broken")
     )
@@ -93,7 +119,9 @@ def reset(session: Session) -> None:
 if __name__ == "__main__":
     if engine.dialect.name != "sqlite" and os.getenv("DEMO_DATABASE") != "yes":
         raise SystemExit("This deletes every row. Set DEMO_DATABASE=yes if that is what you want.")
+    # Dropping the tables too means a database from an older version is brought up to date.
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal.begin() as session:
-        reset(session)
+        fill(session)
     print(f"Loaded {len(PEOPLE)} made-up customers.")

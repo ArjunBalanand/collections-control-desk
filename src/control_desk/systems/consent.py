@@ -3,6 +3,7 @@
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ..db import Base
+from .outage import require_up
 
 
 # One row per customer who has answered. No row means we never asked or lost the answer.
@@ -15,6 +16,7 @@ class ConsentRecord(Base):
 # The adapter for this system.
 class ConsentRegistry:
     def __init__(self, session: Session):
+        require_up(session, "Consent registry")
         self.session = session
 
     def voice_allowed(self, customer_id: str) -> bool | None:

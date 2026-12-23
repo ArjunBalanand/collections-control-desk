@@ -6,22 +6,28 @@ from sqlalchemy.orm import Session
 
 from .bank_policy import BankPolicy
 from .facts import CaseFacts, gather
-from .policy_gate import Decision, decide
+from .policy_gate import Decision, could_not_check, decide
 from .systems.audit import AuditStore
 from .systems.collections import CollectionsSystem
+from .systems.outage import SystemDown
+from .systems.settings import DeskSettings
 
 
 # One line on the worklist: the facts and the decision made from them.
 @dataclass(frozen=True)
 class Row:
-    facts: CaseFacts
+    case_id: str
+    facts: CaseFacts | None  # None when a bank system was down and we could not read them
     decision: Decision
 
 
 def judge(session: Session, case_id: str, policy: BankPolicy) -> Row:
-    # Step 1, then step 2.
-    facts = gather(session, case_id, policy)
-    return Row(facts, decide(facts, policy))
+    try:
+        # Step 1, then step 2.
+        facts = gather(session, case_id, policy)
+        return Row(case_id, facts, decide(facts, policy))
+    except SystemDown as problem:
+        return Row(case_id, None, could_not_check(str(problem)))
 
 
 def build(session: Session, policy: BankPolicy) -> list[Row]:
@@ -33,11 +39,13 @@ def build(session: Session, policy: BankPolicy) -> list[Row]:
 def record(session: Session, rows: list[Row]) -> None:
     # Save the outcome, the reason and the failed rules, so the decision can be explained later.
     audit = AuditStore(session)
+    now = DeskSettings(session).now()
     for row in rows:
         audit.add(
-            row.facts.now,
+            now,
             "gate decision",
-            row.facts.case_id,
+            row.case_id,
+            summary=f"{row.decision.next_step}: {row.decision.main_reason}",
             next_step=row.decision.next_step,
             reason=row.decision.main_reason,
             failed_rules=[check.rule for check in row.decision.checks if not check.passed],

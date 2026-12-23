@@ -23,11 +23,13 @@ CALLABLE = CaseFacts(
     days_late=6,
     unmatched_amount=0,
     open_ticket=None,
+    waiting_for_person=None,
     care_flag=None,
     voice_allowed=True,
     attempts_today=0,
     attempts_this_week=0,
     promise_pay_by=None,
+    broke_promise=False,
 )
 
 
@@ -46,6 +48,9 @@ def test_a_clean_case_may_be_called():
         ({"unmatched_amount": 12_500}, NextStep.MATCH_PAYMENT),
         ({"unmatched_amount": 100}, NextStep.MATCH_PAYMENT),
         ({"open_ticket": "dispute"}, NextStep.HUMAN),
+        ({"open_ticket": "payment match"}, NextStep.MATCH_PAYMENT),
+        ({"waiting_for_person": "wants a call"}, NextStep.HUMAN),
+        ({"broke_promise": True}, NextStep.HUMAN),
         ({"care_flag": "bereavement"}, NextStep.HUMAN),
         ({"voice_allowed": False}, NextStep.HUMAN),
         ({"voice_allowed": None}, NextStep.HUMAN),

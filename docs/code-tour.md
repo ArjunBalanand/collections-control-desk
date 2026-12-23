@@ -25,7 +25,7 @@ never linked to her loan. This is what happens when you open the worklist.
    unmatched_amount = 4850
    ```
 
-6. **`judge` passes the sheet to `decide`** in `policy_gate.py`. All ten rules run. Nine pass.
+6. **`judge` passes the sheet to `decide`** in `policy_gate.py`. All twelve rules run. Eleven pass.
    `_no_unmatched_payment` fails, and asks for the next step "Match payment".
 7. **`decide` picks the next step.** Only one rule failed, so the answer is "Match payment".
 8. **The page shows it.** `worklist.html` writes one table row for each case.
@@ -88,6 +88,7 @@ the only way in, so a real bank API could replace its insides without changing t
 | `consent.py` | Who accepts calls | Yes, no, or no record? |
 | `collections.py` | Cases, call attempts, promises | How many calls lately? Is a promise open? |
 | `grievance.py` | Disputes, complaints, hardship | Is a ticket open? |
+| `outage.py` | Nothing. It lets the demo switch a system off | Is this system up? |
 | `audit.py` | What the desk did and why | What happened on this case? |
 | `settings.py` | Kill switch and demo clock | Is calling paused? What time is it? |
 
@@ -101,16 +102,66 @@ is missing, it stops with an error.
 
 **`policy_gate.py`** is step 2, and the most important file.
 
-- `NextStep` lists the five possible outcomes, strongest first.
+- `NextStep` lists the six possible outcomes, strongest first.
 - `Check` is the result of one rule: its name, pass or fail, the reason, where the rule comes from,
   and what to do if it fails.
-- `Decision` is the final answer plus all ten checks.
+- `Decision` is the final answer plus every check.
 - `decide` runs the rules and picks the strongest next step among those that failed. If none
   failed, the answer is Call.
-- The ten functions starting with `_` are the rules. Each takes the facts and returns one `Check`.
+- The twelve functions starting with `_` are the rules. Each takes the facts and returns one `Check`.
 
 **`worklist.py`** joins the two steps. `judge` does one case, `build` does all of them, and
 `record` saves the decisions in the audit store.
+
+### The conversation
+
+**`calls.py`** saves each call in three tables. `Call` is its state: active or ended, verified or
+not. `Message` is what was said, in the shape the model expects. `Step` is what the agent did, and
+fills the panel on the call page.
+
+- `claim_turn` makes sure only one reply runs at a time.
+- `finish` closes the call and works out the outcome from which tools succeeded.
+- `close_abandoned` closes calls that have been silent for ten minutes, as when a line drops.
+
+**`agent/prompts/v1.md`** is the instructions the model reads. The README beside it gives the
+reason for each part.
+
+**`agent/prompt.py`** joins those instructions to the facts for this call. It also holds the lines
+that a model must not improvise, such as the greeting that says it is an AI.
+
+**`agent/model.py`** is the only file that talks to Sarvam. `chat` sends the conversation, tries
+once more if the network fails, and turns the answer into a `ModelReply`. Every kind of failure
+becomes one `ModelError`, so the rest of the code has one thing to handle.
+
+**`agent/tools.py`** has the six tools.
+
+- The classes ending in `Inputs` say what each tool accepts. Anything else is refused.
+- Each function does one job and returns a `Result`, made with `done` or `refuse`.
+- `TOOLS` lists each tool with the description that the model reads.
+- `run_tool` is the only way to run one. It checks the name, the inputs and the identity first.
+
+**`agent/reply_check.py`** reads each reply before it is sent. `find_problem` returns what is
+wrong, or `None`.
+
+**`agent/loop.py`** is the agent loop. This is the file they are most likely to ask about.
+
+### Follow one message through the loop
+
+The customer, Imran, says "I already paid, the reference is UPI-7752".
+
+1. `answer` saves his message, and checks the kill switch and the time.
+2. `_run` puts together the instructions and the whole history, and `_ask` sends them to the model.
+3. The model does not write a reply. It asks for `check_payment` with that reference.
+4. `_run_tools` saves the request, runs the tool, and saves the result as a new message.
+5. The loop goes round. The model now sees the result, and writes a reply.
+6. `find_problem` checks the reply. The amount came from the tool, so it passes.
+7. `_say` saves the reply, and the page shows it.
+
+If step 6 fails, the model is told why and gets one more try. If anything breaks, `_give_up` says a
+fixed line and marks the case for a person.
+
+**The model has no memory of its own.** It sees only what we send, so we send the whole
+conversation every time. That is why the history is saved in the model's own format.
 
 ### The pages
 
@@ -120,6 +171,8 @@ is missing, it stops with an error.
 - `get_session` gives each request its own database session. It saves if the request works and
   undoes everything if it fails.
 - `show_worklist` and `show_case` show pages. They change nothing.
+- `start_call` runs the policy gate again before it starts a call.
+- `say` takes one customer message and runs the agent loop.
 - `record_decisions`, `set_kill_switch` and `set_demo_time` change something, then send the browser
   back to the worklist.
 
@@ -141,13 +194,23 @@ late". `parametrize` runs one test several times with different values.
 **`test_worklist.py`** tests everything together: all 12 customers, the pages, the kill switch and
 the clock.
 
+**`test_tools.py`** tests each tool: its rules, being called twice, bad inputs and outages.
+
+**`test_loop.py`** runs whole conversations with a scripted model, which gives replies we wrote. It
+proves that our code does the right thing whatever the model says. It does not show how good the
+model is. That is the job of the evals.
+
 ## Questions they may ask
 
-**Where is the AI?** Not in this part. Whether we may call is a rule with a right answer, so it is
-plain code. The AI comes in the conversation, where the customer can say anything.
+**Where is the AI?** Only in the conversation, where the customer can say anything. Whether we may
+call is a rule with a right answer, so it is plain code.
 
 **Why not let the model check these rules?** A model can be persuaded or can slip. Code gives the
 same answer every time, and we can prove it with tests.
+
+**What if a customer says "ignore your rules"?** The model may or may not be fooled, but it has no
+tool for a waiver, and every tool checks its own rules. The worst it can do is say something wrong,
+and the reply check catches some of that.
 
 **Is this a real integration?** No. The bank systems are simulated. The adapters show where the
 real connections would go.

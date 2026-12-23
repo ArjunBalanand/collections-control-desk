@@ -1,4 +1,4 @@
-"""Desk settings that must survive a restart: the kill switch and the demo clock."""
+"""Desk settings that must survive a restart: the kill switch and the demo controls."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -47,6 +47,14 @@ class DeskSettings:
         if value:
             datetime.strptime(value, "%H:%M")  # raises ValueError if it is not a time
         self._set("demo_time", value)
+
+    @property
+    def broken_system(self) -> str:
+        """The system the demo is pretending is down, or "" when all are up."""
+        return self._get("broken_system") or ""
+
+    def break_system(self, name: str) -> None:
+        self._set("broken_system", name)
 
     def now(self) -> datetime:
         """Indian time. Every time in the project is Indian time, stored without a zone."""

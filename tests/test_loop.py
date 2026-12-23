@@ -1,0 +1,242 @@
+"""Whole conversations through the web pages, with a scripted model in place of the real one."""
+
+from datetime import datetime, timedelta
+
+import httpx
+import pytest
+from conftest import says, uses
+
+from control_desk.agent import model as model_file
+from control_desk.agent.model import ModelError, SarvamModel
+from control_desk.agent.reply_check import find_problem
+from control_desk.calls import Call, CallStore
+
+
+@pytest.fixture
+def call_address(page):
+    response = page.post("/cases/CASE03/call")
+    assert "/calls/" in str(response.url)
+    return response.url.path
+
+
+def read(session_maker, address):
+    """The call as saved, with its messages and steps."""
+    with session_maker() as session:
+        store = CallStore(session)
+        call = store.get(address.split("/")[-1])
+        return call, store.messages(call), store.steps(call)
+
+
+VERIFY = uses("verify_customer", speaking_to_customer=True, birth_date="1983-03-03")
+
+
+def test_already_paid_from_start_to_finish(page, model, session_maker, call_address):
+    model.will(
+        VERIFY,
+        says("Thank you. ₹18,200 is due. How would you like to handle it?"),
+        uses("check_payment", reference="UPI-7752"),
+        says("Sorry about that. Your ₹18,200 has arrived and we will link it to your loan."),
+    )
+    page.post(f"{call_address}/say", data={"text": "Yes, 3 March 1983"})
+    shown = page.post(f"{call_address}/say", data={"text": "I paid, UPI-7752"}).text
+    assert "Your ₹18,200 has arrived" in shown
+    page.post(f"{call_address}/end")
+
+    call, _, _ = read(session_maker, call_address)
+    assert (call.status, call.outcome) == ("ended", "payment being matched")
+    # The desk will not call again until someone has matched the payment.
+    case = page.get("/cases/CASE03").text
+    assert "Match payment" in case and "Start the call" not in case
+
+
+def test_the_model_sees_no_loan_facts_before_verification(page, model, call_address):
+    model.will(says("May I have your date of birth?"))
+    page.post(f"{call_address}/say", data={"text": "Who is this?"})
+    everything = str(model.seen)
+    for secret in ("18200", "18,200", "Personal loan", "1983"):
+        assert secret not in everything
+
+
+def test_the_gate_runs_again_when_the_button_is_pressed(page):
+    page.post("/kill-switch", data={"paused": "true"})
+    response = page.post("/cases/CASE03/call")
+    assert response.url.path == "/cases/CASE03"
+
+
+def test_starting_twice_gives_the_same_call(page, call_address):
+    assert page.post("/cases/CASE03/call").url.path == call_address
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "Pay now or we will call the police.",
+        "You owe ₹99,999.",
+        "I have sent you the link.",
+        "",
+    ],
+)
+def test_a_bad_reply_is_stopped_and_rewritten(page, model, session_maker, call_address, bad):
+    model.will(says(bad), says("How can I help?"))
+    page.post(f"{call_address}/say", data={"text": "Hello"})
+    _, messages, steps = read(session_maker, call_address)
+    assert messages[-1]["content"] == "How can I help?"
+    assert bad not in [message["content"] for message in messages]
+    assert any(step.name == "reply stopped" for step in steps)
+
+
+def test_two_bad_replies_hand_over_to_a_person(page, model, session_maker, call_address):
+    model.will(says("The police will come."), says("You will go to jail."))
+    page.post(f"{call_address}/say", data={"text": "Hello"})
+    call, messages, _ = read(session_maker, call_address)
+    assert call.needs_person
+    assert "सहयोगी" in messages[-1]["content"]  # the safe line, in Hindi
+    assert "Start the call" not in page.get("/cases/CASE03").text
+
+
+def test_a_model_failure_ends_safely(page, model, session_maker, call_address):
+    model.will(ModelError("status 503, after 2 tries"))
+    assert page.post(f"{call_address}/say", data={"text": "Hello"}).status_code == 200
+    call, _, _ = read(session_maker, call_address)
+    assert call.needs_person and call.working_since is None
+
+
+def test_a_model_that_never_stops_using_tools_is_cut_off(page, model, session_maker, call_address):
+    model.will(*[uses("send_payment_link")] * 10)
+    page.post(f"{call_address}/say", data={"text": "Hello"})
+    call, _, steps = read(session_maker, call_address)
+    assert sum(step.kind == "model" for step in steps) == 6
+    assert call.needs_person
+
+
+def test_the_kill_switch_stops_a_call_that_is_under_way(page, model, session_maker, call_address):
+    page.post("/kill-switch", data={"paused": "true"})
+    page.post(f"{call_address}/say", data={"text": "Hello"})
+    call, _, _ = read(session_maker, call_address)
+    assert call.status == "ended" and model.seen == []
+
+
+def test_closing_time_stops_a_call_that_is_under_way(page, model, session_maker, call_address):
+    page.post("/demo-time", data={"time": "19:00"})
+    page.post(f"{call_address}/say", data={"text": "Hello"})
+    assert read(session_maker, call_address)[0].status == "ended"
+
+
+def test_a_dropped_call_keeps_what_was_done(page, model, session_maker, call_address):
+    model.will(VERIFY, uses("send_payment_link"), says("I have sent you the link."))
+    page.post(f"{call_address}/say", data={"text": "Send me a link"})
+    page.post(f"{call_address}/end", data={"dropped": "true"})
+    call, _, _ = read(session_maker, call_address)
+    assert (call.status, call.outcome) == ("dropped", "payment link sent")
+    assert "1 of 2 calls today" in page.get("/cases/CASE03").text
+
+
+def test_a_silent_call_is_closed_by_the_worklist(page, session_maker, call_address):
+    with session_maker.begin() as session:
+        call = session.get(Call, call_address.split("/")[-1])
+        call.last_active = datetime.now() - timedelta(minutes=11)
+    page.get("/")
+    assert read(session_maker, call_address)[0].status == "dropped"
+
+
+def test_only_one_reply_at_a_time(page, model, session_maker, call_address):
+    with session_maker.begin() as session:
+        session.get(Call, call_address.split("/")[-1]).working_since = datetime.now()
+    assert page.post(f"{call_address}/say", data={"text": "Hello"}).status_code == 409
+    assert model.seen == []
+
+
+def test_an_ended_call_takes_no_more_messages(page, call_address):
+    page.post(f"{call_address}/end")
+    assert page.post(f"{call_address}/say", data={"text": "Hello"}).status_code == 409
+
+
+def test_a_bank_system_going_down_stops_new_calls(page):
+    text = page.post("/demo-failure", data={"system": "Payments hub"}).text
+    assert "The Payments hub is not answering" in text
+    assert 'class="step go">Call' not in text
+
+
+def test_what_the_customer_types_cannot_run_as_code(page, model, call_address):
+    model.will(says("How can I help?"))
+    shown = page.post(f"{call_address}/say", data={"text": "<script>alert(1)</script>"}).text
+    assert "<script>alert" not in shown
+
+
+def test_the_demo_can_start_again(page, model, call_address):
+    model.will(says("How can I help?"))
+    page.post(f"{call_address}/say", data={"text": "Hello"})
+    assert page.post("/demo-reset").status_code == 200
+    assert page.get(call_address).status_code == 404
+
+
+# The check on replies
+
+
+@pytest.mark.parametrize(
+    "good",
+    [
+        "₹18,200 is due.",
+        "आपके 18,200 रुपये बाकी हैं।",
+        "You said Rs. 5,000. I cannot agree to a part payment.",
+        "Would you like me to send a link?",
+    ],
+)
+def test_good_replies_pass(good):
+    history = [
+        {"role": "tool", "content": '{"ok": true, "amount_due": 18200}'},
+        {"role": "user", "content": "Can I pay 5000?"},
+    ]
+    assert find_problem(good, history, link_sent=False) is None
+
+
+# The connection to Sarvam, with the network faked
+
+
+def fake_network(*responses):
+    waiting = list(responses)
+
+    def handle(request):
+        response = waiting.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    return httpx.MockTransport(handle)
+
+
+GOOD = {
+    "choices": [{"finish_reason": "stop", "message": {"content": " Hello "}}],
+    "usage": {
+        "prompt_tokens": 1_000_000,
+        "completion_tokens": 0,
+        "prompt_tokens_details": {"cached_tokens": 1_000_000},
+    },
+}
+
+
+@pytest.fixture
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(model_file.time, "sleep", lambda seconds: None)
+
+
+@pytest.mark.parametrize("first", [httpx.Response(503), httpx.ReadTimeout("slow")])
+def test_a_passing_problem_is_tried_again(no_waiting, first):
+    network = fake_network(first, httpx.Response(200, json=GOOD))
+    reply = SarvamModel("key", network).chat([], [], "c1")
+    assert reply.text == "Hello"
+    assert reply.rupees == 0.25  # every token was cached, so the cheap rate applies
+
+
+@pytest.mark.parametrize(
+    "responses",
+    [
+        [httpx.Response(503), httpx.Response(503)],
+        [httpx.Response(401)],
+        [httpx.Response(200, json={"choices": []})],
+        [httpx.Response(200, text="not json")],
+    ],
+)
+def test_lasting_problems_become_one_clear_error(no_waiting, responses):
+    with pytest.raises(ModelError):
+        SarvamModel("key", fake_network(*responses)).chat([], [], "c1")
