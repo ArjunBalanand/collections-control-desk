@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Collections control desk{% endblock %}</title>
+<style>
+  :root { --ink:#1c2430; --soft:#5b6675; --line:#dfe4ea; --page:#f5f7f9; --go:#0b6b46; --stop:#a4341f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--page); color:var(--ink); font:15px/1.5 system-ui,sans-serif; }
+  main { max-width:1080px; margin:0 auto; padding:24px 20px 64px; }
+  h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:17px; margin:28px 0 10px; }
+  p { margin:0 0 12px; } .soft { color:var(--soft); } a { color:inherit; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px 20px; align-items:center; margin:18px 0; }
+  .bar form { display:flex; gap:8px; align-items:center; }
+  button,input { font:inherit; padding:7px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  button { cursor:pointer; } button.main { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .counts { display:flex; flex-wrap:wrap; gap:6px 28px; padding:0; margin:18px 0; list-style:none; }
+  .counts b { font-size:22px; margin-right:6px; }
+  .scroll { overflow-x:auto; background:#fff; border:1px solid var(--line); border-radius:8px; }
+  table { width:100%; border-collapse:collapse; } th,td { text-align:left; padding:11px 14px; border-top:1px solid var(--line); vertical-align:top; }
+  thead th { border-top:0; font-weight:600; color:var(--soft); font-size:13px; } .num { text-align:right; white-space:nowrap; }
+  .step { font-weight:600; white-space:nowrap; } .go { color:var(--go); } .stop { color:var(--stop); }
+  .notice { background:#fff4d6; border:1px solid #ecd58f; border-radius:8px; padding:10px 14px; margin:14px 0; }
+</style>
+</head>
+<body><main>
+{% if settings.calling_paused %}<div class="notice">The kill switch is on. No calls will be made.</div>{% endif %}
+{% if settings.demo_time %}<div class="notice">The desk is pretending it is {{ settings.demo_time }} in India.</div>{% endif %}
+{% block body %}{% endblock %}
+</main></body></html>

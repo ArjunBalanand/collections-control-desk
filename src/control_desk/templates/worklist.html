@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Collections control desk</h1>
+<p class="soft">Who we may call right now, and why. Customers and bank systems are simulated.</p>
+<ul class="counts">{% for step, count in counts %}<li><b>{{ count }}</b>{{ step }}</li>{% endfor %}</ul>
+<div class="bar">
+  <form method="post" action="/record"><button class="main">Record these decisions</button></form>
+  <form method="post" action="/kill-switch">
+    <input type="hidden" name="paused" value="{{ 'false' if settings.calling_paused else 'true' }}">
+    <button>{{ "Resume calling" if settings.calling_paused else "Stop all calling" }}</button>
+  </form>
+  <form method="post" action="/demo-time">
+    <label for="time">Pretend it is</label>
+    <input id="time" type="time" name="time" value="{{ settings.demo_time }}">
+    <button>Set time</button>
+  </form>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Customer</th><th class="num">Due</th><th class="num">Days late</th><th>Next step</th><th>Reason</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr>
+  <td><a href="/cases/{{ row.facts.case_id }}">{{ row.facts.customer_name }}</a><br><span class="soft">{{ row.facts.product }}, {{ row.facts.language }}</span></td>
+  <td class="num">₹{{ "{:,}".format(row.facts.amount_due) }}</td>
+  <td class="num">{{ row.facts.days_late if row.facts.days_late >= 0 else "Not due yet" }}</td>
+  <td class="step {{ 'go' if row.decision.may_call }}">{{ row.decision.next_step }}</td>
+  <td>{{ row.decision.main_reason }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% endblock %}

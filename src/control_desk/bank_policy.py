@@ -1,0 +1,20 @@
+"""The numbers a bank would set. Change them here, not inside the rules.
+
+"RBI" means the value comes from the Commercial Banks - Responsible Business Conduct
+Fourth Amendment Directions, 2026 (RBI/2026-27/223), in force from 1 January 2027.
+"Bank" means it is our own choice, which a real bank would replace with its own.
+"""
+
+from dataclasses import dataclass
+from datetime import time
+
+
+@dataclass(frozen=True)
+class BankPolicy:
+    contact_opens: time = time(8, 0)  # RBI, paragraph 454Y(4)
+    contact_closes: time = time(19, 0)  # RBI, paragraph 454Y(4)
+    longest_call_minutes: int = 10  # Bank: a call must be able to finish before closing time
+    max_attempts_per_day: int = 2  # Bank: RBI bars excessive calling but we found no number
+    max_attempts_per_week: int = 5  # Bank
+    remind_days_before_due: int = 3  # Bank
+    hand_over_after_days_late: int = 30  # Bank: older cases go to a specialist team

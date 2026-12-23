@@ -1,0 +1,91 @@
+"""Step 1, gather facts: read every system once and put the answers on one sheet."""
+
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+
+from sqlalchemy.orm import Session
+
+from .bank_policy import BankPolicy
+from .systems.collections import CollectionsSystem
+from .systems.consent import ConsentRegistry
+from .systems.crm import Crm
+from .systems.grievance import GrievanceDesk
+from .systems.loans import LoanSystem
+from .systems.payments import PaymentsHub
+from .systems.settings import DeskSettings
+
+
+@dataclass(frozen=True)
+class CaseFacts:
+    """Everything the policy gate is allowed to know. It never reads a system itself."""
+
+    case_id: str
+    loan_id: str
+    customer_name: str
+    language: str
+    product: str
+    now: datetime
+    calling_paused: bool
+    amount_due: int
+    due_date: date | None
+    days_late: int  # negative means the due date has not arrived
+    unmatched_amount: int
+    open_ticket: str | None
+    care_flag: str | None
+    voice_allowed: bool | None  # None means the registry has no record
+    attempts_today: int
+    attempts_this_week: int
+    promise_pay_by: date | None
+
+
+class MissingRecord(Exception):
+    """A bank system has no record for a case, so the desk cannot judge it."""
+
+
+def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
+    settings = DeskSettings(session)
+    collections = CollectionsSystem(session)
+    loans = LoanSystem(session)
+    now = settings.now()
+    today = now.date()
+    start_of_today = datetime.combine(today, time.min)
+
+    case = collections.get(case_id)
+    if case is None:
+        raise MissingRecord(f"no case {case_id}")
+    loan = loans.get(case.loan_id)
+    if loan is None:
+        raise MissingRecord(f"no loan {case.loan_id}")
+    customer = Crm(session).get(loan.customer_id)
+    if customer is None:
+        raise MissingRecord(f"no customer {loan.customer_id}")
+
+    due_date = loans.oldest_unpaid_date(loan.id)
+    reminder_window = today + timedelta(days=policy.remind_days_before_due)
+    # Look for unmatched money from a week before the due date, in case the customer paid early.
+    since = datetime.combine((due_date or today) - timedelta(days=7), time.min)
+    unmatched = PaymentsHub(session).unmatched_from(customer.phone, since)
+    ticket = GrievanceDesk(session).open_ticket(loan.id)
+    promise = collections.open_promise(case_id)
+
+    return CaseFacts(
+        case_id=case.id,
+        loan_id=loan.id,
+        customer_name=customer.name,
+        language=customer.language,
+        product=loan.product,
+        now=now,
+        calling_paused=settings.calling_paused,
+        amount_due=loans.amount_due(loan.id, up_to=reminder_window),
+        due_date=due_date,
+        days_late=(today - due_date).days if due_date else 0,
+        unmatched_amount=sum(payment.amount for payment in unmatched),
+        open_ticket=ticket.kind if ticket else None,
+        care_flag=customer.care_flag,
+        voice_allowed=ConsentRegistry(session).voice_allowed(customer.id),
+        attempts_today=collections.attempts_between(case_id, start_of_today, now),
+        attempts_this_week=collections.attempts_between(
+            case_id, start_of_today - timedelta(days=6), now
+        ),
+        promise_pay_by=promise.pay_by if promise else None,
+    )

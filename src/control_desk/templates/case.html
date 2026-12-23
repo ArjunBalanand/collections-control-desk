@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ row.facts.customer_name }}{% endblock %}
+{% block body %}
+<p><a href="/">Back to the worklist</a></p>
+<h1>{{ row.facts.customer_name }}</h1>
+<p class="soft">{{ row.facts.product }} {{ row.facts.loan_id }}, speaks {{ row.facts.language }}, ₹{{ "{:,}".format(row.facts.amount_due) }} due</p>
+<p><span class="step {{ 'go' if row.decision.may_call }}">{{ row.decision.next_step }}.</span> {{ row.decision.main_reason }}.</p>
+<h2>Rules checked</h2>
+<div class="scroll"><table>
+<thead><tr><th>Rule</th><th>Result</th><th>What we found</th><th>Where the rule comes from</th></tr></thead>
+<tbody>
+{% for check in row.decision.checks %}
+<tr><td>{{ check.rule }}</td><td class="step {{ 'go' if check.passed else 'stop' }}">{{ "Pass" if check.passed else "Stop" }}</td><td>{{ check.reason }}</td><td class="soft">{{ check.source }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<h2>History</h2>
+{% if history %}<div class="scroll"><table>
+<thead><tr><th>When</th><th>Event</th><th>Outcome</th></tr></thead><tbody>
+{% for entry in history %}
+<tr><td class="num" style="text-align:left">{{ entry.at.strftime("%d %b, %H:%M") }}</td><td>{{ entry.event | capitalize }}</td><td>{{ entry.detail.next_step }}: {{ entry.detail.reason }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p class="soft">Nothing recorded yet.</p>{% endif %}
+{% endblock %}
