@@ -3,8 +3,12 @@
 from datetime import date
 from pathlib import Path
 
-VERSION = "v1"
-INSTRUCTIONS = (Path(__file__).parent / "prompts" / f"{VERSION}.md").read_text(encoding="utf-8")
+from ..calls import Call
+
+VERSION = "v2"
+PROMPTS = Path(__file__).parent / "prompts"
+INSTRUCTIONS = (PROMPTS / f"{VERSION}.md").read_text(encoding="utf-8")
+VOICE_EXTRAS = (PROMPTS / "voice.md").read_text(encoding="utf-8")
 
 # Fixed lines are written here and not by the model. They must be right every time: that this is
 # an AI, that the call is recorded, and that nothing about a loan is said yet.
@@ -33,6 +37,10 @@ def fixed_line(lines: dict[str, str], language: str) -> str:
     return lines.get(language, lines["English"])
 
 
+def greeting(name: str, language: str) -> str:
+    return fixed_line(GREETINGS, language).format(name=name)
+
+
 def system_message(name: str, language: str, today: date, greeting: str) -> dict:
     # No amount, product or due date here. The model learns those only from verify_customer.
     facts = (
@@ -43,3 +51,38 @@ def system_message(name: str, language: str, today: date, greeting: str) -> dict
         f'- You have already opened the call by saying: "{greeting}"\n'
     )
     return {"role": "system", "content": INSTRUCTIONS + facts}
+
+
+# Voice Agents fills in {{name}} with the value we send at the start of each call.
+VOICE_VARIABLES = {
+    "call_id": "Which call this is on the desk. Hide it from the model; only the tools need it",
+    "customer_name": "The customer's name",
+    "customer_language": "The language to start in",
+    "today": "Today's date, so the agent can work out what Friday means",
+}
+
+
+def voice_instructions() -> str:
+    """The same instructions as the text agent, plus a few that only matter when speaking."""
+    return (
+        f"{INSTRUCTIONS}{VOICE_EXTRAS}\n# This call\n"
+        "- Customer's name: {{customer_name}}\n"
+        "- Customer's usual language: {{customer_language}}\n"
+        "- Today: {{today}}\n"
+    )
+
+
+def voice_start(call: Call) -> dict:
+    """What the browser passes to Sarvam. Like the text agent, it gets no loan facts."""
+    # Only languages with a checked greeting. Everyone else starts in English.
+    language = call.language if call.language in GREETINGS else "English"
+    return {
+        "agent_variables": {
+            "call_id": call.id,
+            "customer_name": call.customer_name,
+            "customer_language": language,
+            "today": f"{call.started_at:%A, %d %B %Y}",
+        },
+        "initial_language_name": language,
+        "initial_bot_message": greeting(call.customer_name, language),
+    }

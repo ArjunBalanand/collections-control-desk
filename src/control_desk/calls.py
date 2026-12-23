@@ -37,6 +37,7 @@ class Call(Base):
     __tablename__ = "desk_call"
     id: Mapped[str] = mapped_column(primary_key=True)
     case_id: Mapped[str]
+    channel: Mapped[str]  # text (our own agent) or voice (Sarvam Voice Agents)
     attempt_id: Mapped[int]
     # Copied when the call starts, so the conversation can go on if the CRM stops answering.
     customer_name: Mapped[str]
@@ -51,6 +52,7 @@ class Call(Base):
     wrong_person: Mapped[bool] = mapped_column(default=False)
     # Why a person must take over. Empty means no person is needed.
     needs_person: Mapped[str | None]
+    sarvam_id: Mapped[str | None]  # Sarvam's own reference for a voice call
     last_active: Mapped[datetime]  # real time, not the demo clock
     working_since: Mapped[datetime | None]  # set while the agent is preparing a reply
 
@@ -84,6 +86,13 @@ class CallStore:
     def get(self, call_id: str) -> Call | None:
         return self.session.get(Call, call_id)
 
+    def lock(self, call_id: str) -> Call | None:
+        """Get a call and make other tools for it wait. Two tools at once must not both change it.
+
+        This works on Postgres. SQLite ignores it, and allows one writer at a time anyway.
+        """
+        return self.session.get(Call, call_id, with_for_update=True)
+
     def active_for(self, case_id: str) -> Call | None:
         query = select(Call).where(Call.case_id == case_id, Call.status == "active")
         return self.session.scalars(query).first()
@@ -99,14 +108,16 @@ class CallStore:
         return self.session.scalars(query).first()
 
     def start(
-        self, case_id: str, customer_name: str, language: str, prompt_version: str, greeting: str
-    ) -> Call:
+        self, case_id: str, customer_name: str, language: str, prompt_version: str,
+        greeting: str | None = None, channel: str = "text",
+    ) -> Call:  # fmt: skip
         now = DeskSettings(self.session).now()
         # The attempt is counted when the call starts, so a dropped call still counts.
         attempt = CollectionsSystem(self.session).add_attempt(case_id, now)
         call = Call(
             id=uuid4().hex[:12],
             case_id=case_id,
+            channel=channel,
             attempt_id=attempt.id,
             customer_name=customer_name,
             language=language,
@@ -116,9 +127,15 @@ class CallStore:
         )
         self.session.add(call)
         self.session.flush()
-        self.add_message(call, {"role": "assistant", "content": greeting})
+        # A voice call has no greeting yet. It is saved when it has been spoken.
+        if greeting:
+            self.add_message(call, {"role": "assistant", "content": greeting})
         AuditStore(self.session).add(
-            now, "call started", case_id, call_id=call.id, summary=f"Prompt {prompt_version}"
+            now,
+            "call started",
+            case_id,
+            call_id=call.id,
+            summary=f"{channel.capitalize()} call, prompt {prompt_version}",
         )
         return call
 
@@ -162,6 +179,10 @@ class CallStore:
         query = select(Step).where(Step.call_id == call.id).order_by(Step.id)
         return list(self.session.scalars(query))
 
+    def tools_done(self, call: Call) -> set[str]:
+        """The tools that succeeded in this call. This is the proof of what was really done."""
+        return {step.name for step in self.steps(call) if step.kind == "tool" and step.ok}
+
     def claim_turn(self, call: Call) -> bool:
         """Allow one reply at a time. A double click must not run the agent twice.
 
@@ -187,7 +208,7 @@ class CallStore:
         """Close a call. The outcome comes from what the tools did, not from what was said."""
         if call.status != "active":
             return
-        done = {step.name for step in self.steps(call) if step.kind == "tool" and step.ok}
+        done = self.tools_done(call)
         found = [label for tool, label in OUTCOMES if tool in done]
         if call.needs_person and "handed to a person" not in found:
             found.append("handed to a person")

@@ -44,15 +44,50 @@ paise, also as whole numbers.
 
 ## Two ways to talk to the customer, one harness
 
-The text agent is built and the voice agent is not. Sarvam Voice Agents will run the voice calls,
-because it already handles turn-taking, interruptions, languages and phone lines. Our own text
+The text agent is built. The desk's side of the voice agent is built and tested against a stand-in
+for Sarvam, but it has not yet made a real call. Sarvam Voice Agents runs the voice calls, because it
+already handles turn-taking, interruptions, languages and phone lines. Our own text
 agent shows the loop, the memory and the limits in code we can explain, and will run most tests.
 
 Both use the same tools, rules and bank systems. The rules sit inside the tools, so they hold
 whichever agent is talking. The cost of this choice is two agents to test, so both will share one
 set of instructions.
 
-If Sarvam Voice Agents does not work on our account, we will add speech to the text agent.
+If Sarvam Voice Agents does not work well enough, we will add speech to the text agent.
+
+## How the voice agent connects
+
+- **The call happens inside our own page.** Sarvam's browser code carries the sound. The steps the
+  agent takes appear beside it, so a reviewer sees the conversation and the checks together.
+- **Our Sarvam key stays on the server.** The browser asks the desk, and the desk asks Sarvam for a
+  one-time address.
+- **Sarvam calls our tools with a token and a call number.** The token proves who is asking. The call
+  number comes from the desk, and the model never chooses it.
+- **A refusal is a normal answer, not an error.** The model must be able to read the reason.
+- **Voice gets no loan facts at the start,** exactly like the text agent.
+
+**What we gave up:** in text, a bad reply is stopped before it is sent. In voice, Sarvam has already
+spoken by the time we read the line. The desk can only flag it and pass the case to a person. This is
+why the rules that matter are in the tools and not in the reply check.
+
+We keep a copy of Sarvam's browser code (version 0.0.42, MIT licence) in `static/`, so the demo does not
+depend on another website and cannot change without us knowing.
+
+## A claim needs a tool behind it
+
+In our first test of Sarvam Voice Agents, with a short prompt and no tools, the agent promised a callback
+"by tomorrow afternoon" and said "I've updated that for you". Nothing had happened. This is a
+serious failure for a bank, because the customer stops worrying about a problem nobody is fixing.
+
+We deal with it in three places. The prompt forbids it. The reply check compares claims such as
+"I have noted that" with the tools that really succeeded. The evals will count claims with no tool.
+No tool returns a callback time, so any stated time is treated as made up.
+
+## Hosting: Render, with Postgres
+
+One small web app and one database are enough for a demo, and `render.yaml` describes both. We pay for
+the smallest plan because the free one goes to sleep, and a tool that takes a minute to wake would
+ruin a phone call. The demo has one shared password. Each new version resets the demo data.
 
 ## The case graph lives in the database, not in LangGraph
 
@@ -94,11 +129,20 @@ There is no tool for a discount, a waiver or a new due date.
 
 ## A person takes over after one broken promise
 
-A study of a large lender found AI callers much less effective than people at getting borrowers to
-repay. The authors suggest AI is less able to get promises that feel binding. See Choi, Huang,
-Yang and Zhang, "How Good is AI at Twisting Arms?",
-[NBER working paper 33669](https://www.nber.org/papers/w33669), 2025. So we use AI for the first
-contact, and not to chase someone who has already missed a promise.
+A study of a large lender compared AI callers with people. The figures are shares of the overdue
+balance collected:
+
+- Where AI kept the account, it was about 9 percentage points behind people around day 30, and still
+  about 5 points behind after a year.
+- Where people took over from day six, the gap at day 30 was only 0.8 points.
+- Borrowers were less likely to keep a promise made to an AI.
+
+So we use AI for the first contact, and not to chase someone who has already missed a promise. The
+study is of one lender in another country, so a pilot would need to measure this again. See Choi,
+Huang, Yang and Zhang, "How Good is AI at Twisting Arms?",
+[NBER working paper 33669](https://www.nber.org/papers/w33669), 2025. The figures are from the
+[March 2025 version](https://faculty.marshall.usc.edu/Gerard-Hoberg/CETAFE/papers/paper3.pdf), pages
+3, 4, 16 and 21.
 
 ## What happens when something fails
 
@@ -111,13 +155,16 @@ contact, and not to chase someone who has already missed a promise.
 | The model asks for a tool that does not exist, or sends bad inputs | It gets the reason and may try again |
 | The model keeps asking for tools | It is cut off after six steps for one customer message |
 | A reply breaks a rule | It is stopped and rewritten once. A second failure goes to a person |
+| The voice agent says something wrong | It is flagged and a person follows up. It cannot be unsaid |
+| Sarvam's voice service does not answer | The page says so, and the call can be tried again or held in text |
+| Someone without the token calls our tools | Refused. With no token set on the server, everyone is refused |
 | The line drops | The call closes. What the tools did stands, and the call counts towards the limit |
 | Send is pressed twice | Only one reply runs at a time |
 | The kill switch or closing time arrives in mid-call | The agent says goodbye at the next message |
 
 ## The reply check is deliberately simple
 
-It stops threats, amounts that no tool returned, and claims that a link was sent when none was. It
+It stops threats, amounts that no tool returned, and claims with no tool behind them. It
 does not understand meaning, so a vague wrong promise in polite words could pass. No tool could
 carry such a promise out, and the evals will look for them.
 
@@ -132,7 +179,9 @@ All three are in the database. A restart in mid-call loses nothing.
 ## What we would change before production
 
 - **Real connections.** Each adapter would call the bank's API, with time limits and retries.
-- **Sign-in and roles.** Staff would sign in, and the demo controls would go.
+- **Sign-in and roles.** Staff would use the bank's own sign-in in place of one shared password, and
+  the demo controls would go.
+- **Database changes.** Tables would change step by step and keep the data. The demo starts again.
 - **Stronger identity checks.** A date of birth is easy for a relative to know.
 - **Personal data.** Mask it in the trace, limit who can read transcripts, and delete on schedule.
 - **Recordings.** Store call audio for the six months that RBI asks for.

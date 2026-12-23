@@ -10,6 +10,7 @@ There is no tool for a discount, a waiver or a new due date. What is missing is 
 """
 
 import json
+import time as clock
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -19,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from ..bank_policy import BankPolicy
-from ..calls import Call
+from ..calls import Call, CallStore
 from ..systems.collections import CollectionsSystem
 from ..systems.crm import Crm
 from ..systems.grievance import GrievanceDesk
@@ -59,8 +60,11 @@ class Result:
     summary: str
     data: dict
 
+    def for_model(self) -> dict:
+        return {"ok": self.ok, **self.data}
+
     def as_json(self) -> str:
-        return json.dumps({"ok": self.ok, **self.data}, ensure_ascii=False)
+        return json.dumps(self.for_model(), ensure_ascii=False)
 
 
 def done(summary: str, **data) -> Result:
@@ -349,3 +353,20 @@ def run_tool(ctx: Context, name: str, arguments: str) -> Result:
             "Say you cannot check this right now. Do not guess and do not ask for payment. "
             "Call hand_to_human.",
         )
+
+
+def run_and_record(ctx: Context, name: str, inputs: str | dict) -> Result:
+    """Run a tool and save what happened. Our own agent and the voice agent both use this."""
+    arguments = inputs if isinstance(inputs, str) else json.dumps(inputs, ensure_ascii=False)
+    started = clock.monotonic()
+    result = run_tool(ctx, name, arguments)
+    CallStore(ctx.session).add_step(
+        ctx.call,
+        "tool",
+        name,
+        result.ok,
+        result.summary,
+        {"inputs": arguments, "result": result.data},
+        int((clock.monotonic() - started) * 1000),
+    )
+    return result

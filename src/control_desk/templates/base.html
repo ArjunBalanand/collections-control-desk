@@ -34,14 +34,23 @@
   .steps summary { cursor:pointer; color:var(--soft); font-size:13px; } pre { white-space:pre-wrap; font-size:12.5px; margin:6px 0 0; }
   .say { display:flex; gap:8px; margin-top:12px; } .say input { flex:1; min-width:0; }
   .hints { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; } .hints button { font-size:13px; padding:4px 10px; }
+  .talk { display:flex; align-items:center; gap:14px; margin-top:14px; min-height:56px; }
+  .light { --level:0; width:22px; height:22px; margin:12px; border-radius:50%; background:var(--line); transform:scale(calc(1 + var(--level))); transition:transform .08s; flex:none; }
+  .light[data-state=listening] { background:var(--go); } .light[data-state=speaking] { background:var(--ink); }
+  .copy { position:relative; } .copy pre { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 84px 12px 14px; margin:0 0 14px; max-height:300px; overflow:auto; }
+  .copy button { position:absolute; top:7px; right:7px; font-size:13px; padding:4px 10px; }
+  .small { max-width:360px; padding-top:18vh; } .small form { display:flex; gap:8px; } .small input { flex:1; min-width:0; }
+  @media (prefers-reduced-motion:reduce) { .light { transition:none; transform:none; } }
   @media (max-width:820px) { .call { grid-template-columns:minmax(0,1fr); } }
 </style>
 </head>
 <body><main class="{% block width %}{% endblock %}">
 {# Shared by every page: the styles above and these warnings. #}
+{% if settings %}
 {% if settings.calling_paused %}<div class="notice">The kill switch is on. No calls will be made.</div>{% endif %}
 {% if settings.demo_time %}<div class="notice">The desk is pretending it is {{ settings.demo_time }} in India.</div>{% endif %}
 {% if settings.broken_system %}<div class="notice">The demo is pretending this is down: {{ settings.broken_system }}.</div>{% endif %}
-{% if not has_key %}<div class="notice">SARVAM_API_KEY is not set, so the agent cannot reply. Add it to the .env file and restart the app.</div>{% endif %}
+{% if not has_key %}<div class="notice">SARVAM_API_KEY is not set, so the text agent cannot reply. Add it to the .env file and restart the app.</div>{% endif %}
+{% endif %}
 {% block body %}{% endblock %}
 </main></body></html>

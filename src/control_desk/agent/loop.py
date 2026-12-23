@@ -19,7 +19,7 @@ from ..systems.settings import DeskSettings
 from . import prompt
 from .model import MODEL_NAME, Model, ModelError, ModelReply
 from .reply_check import find_problem
-from .tools import TOOLS, Context, run_tool
+from .tools import TOOLS, Context, run_and_record
 
 MAX_MODEL_CALLS = 6  # for one customer message
 TOOLS_FOR_MODEL = [tool.for_model() for tool in TOOLS]
@@ -34,7 +34,7 @@ def answer(session: Session, call: Call, text: str, model: Model, policy: BankPo
 
     try:
         # The kill switch and closing time apply in mid-call too, not only before it.
-        if reason := _must_stop(session, policy):
+        if reason := must_stop(session, policy):
             store.add_step(call, "guardrail", "call stopped", False, reason)
             _say(store, call, prompt.fixed_line(prompt.CLOSING_LINES, call.language))
             store.finish(call)
@@ -66,9 +66,8 @@ def _run(session, store, call, model, policy) -> None:
             _run_tools(session, store, ctx, reply)
             continue
 
-        link_sent = any(s.name == "send_payment_link" and s.ok for s in store.steps(call))
         problem = "The reply was cut off" if reply.cut_off else None
-        problem = problem or find_problem(reply.text, history, link_sent)
+        problem = problem or find_problem(reply.text, history, store.tools_done(call))
         if problem is None:
             _say(store, call, reply.text)
             return
@@ -137,17 +136,7 @@ def _run_tools(session, store, ctx: Context, reply: ModelReply) -> None:
         },
     )
     for wanted in reply.tool_calls:
-        started = time.monotonic()
-        result = run_tool(ctx, wanted.name, wanted.arguments)
-        store.add_step(
-            ctx.call,
-            "tool",
-            wanted.name,
-            result.ok,
-            result.summary,
-            {"inputs": wanted.arguments, "result": result.data},
-            _since(started),
-        )
+        result = run_and_record(ctx, wanted.name, wanted.arguments)
         store.add_message(
             ctx.call, {"role": "tool", "tool_call_id": wanted.id, "content": result.as_json()}
         )
@@ -155,7 +144,8 @@ def _run_tools(session, store, ctx: Context, reply: ModelReply) -> None:
         session.commit()
 
 
-def _must_stop(session: Session, policy: BankPolicy) -> str | None:
+def must_stop(session: Session, policy: BankPolicy) -> str | None:
+    """Why a call that is under way must end now, or None. Voice calls use this too."""
     settings = DeskSettings(session)
     if settings.calling_paused:
         return "The kill switch was turned on during the call"

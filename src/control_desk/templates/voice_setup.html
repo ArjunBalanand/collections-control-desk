@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% macro copy(text) %}<div class="copy"><pre>{{ text }}</pre><button type="button">Copy</button></div>{% endmacro %}
+{% block title %}Voice agent set-up{% endblock %}
+{% block body %}
+<p><a href="/">Back to the worklist</a></p>
+<h1>Voice agent set-up</h1>
+<p class="soft">What to enter in Sarvam Voice Agents. It comes from the same tools and instructions as the text agent.</p>
+{% if ready %}<p class="go">The desk can start voice calls.</p>{% endif %}
+{% if missing %}<div class="notice">Not set on this server yet: {{ missing | join(", ") }}.</div>{% endif %}
+{% if on_this_laptop %}<div class="notice">Sarvam cannot reach this laptop. Open this page on the public link, so the addresses below are right.</div>{% endif %}
+
+<h2>Greeting</h2>
+<p>The desk sends the right one at the start of each call. Enter the English one as the standard greeting.</p>
+{{ copy(greetings["English"].format(name="{{customer_name}}")) }}
+
+<h2>Variables</h2>
+<div class="scroll"><table><tbody>
+{% for name, use in variables.items() %}<tr><td class="step">{{ name }}</td><td>{{ use }}</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2>Instructions</h2>
+{{ copy(instructions) }}
+
+<h2>Tools</h2>
+<p>Each one also needs a bearer token, saved as a secret in Voice Agents. It is the value of DESK_TOOL_TOKEN on this server.</p>
+{% for tool, curl in tools %}
+<h3>{{ tool.name }}</h3>
+<p>{{ tool.description }}</p>
+{{ copy(curl) }}
+<ul>{% for name, field in tool.inputs.model_json_schema().get("properties", {}).items() %}<li><b>{{ name }}</b>: {{ field.description or (field.enum | join(", ")) }}</li>{% endfor %}</ul>
+{% endfor %}
+
+<h2>When the call ends</h2>
+<p>An on-end call to this address, with the same token and X-Call-Id. Send interaction_id and transcript.</p>
+{{ copy(ended) }}
+<script>
+document.querySelectorAll(".copy button").forEach(button => button.addEventListener("click", async () => {
+  await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+  button.textContent = "Copied"; setTimeout(() => { button.textContent = "Copy"; }, 1500);
+}));
+</script>
+{% endblock %}

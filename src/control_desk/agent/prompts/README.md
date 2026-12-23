@@ -18,3 +18,28 @@ The first version. It has not been measured yet.
 | Follow "do_next" when a tool refuses | The tool knows why it refused, so the advice belongs there and not in the prompt |
 | The "Never" list | A first line of defence only. Tools and the reply check enforce what matters |
 | Facts for this call come last | Everything before them is the same on every call, so it can be cached |
+
+## v2 (23 December 2026)
+
+Two lines added under "Using tools". It has not been measured yet.
+
+In our first test of Sarvam Voice Agents, with a short prompt and no tools, the agent promised a
+callback "by tomorrow afternoon" and later said "I've updated that for you". Nothing had happened.
+
+| Part | Why it is there |
+| --- | --- |
+| "If no tool did it, never say you have noted, updated, raised or arranged it" | v1 covered things a tool can do. The agent also claimed things that no tool does |
+| "Never say when a colleague will call" | No tool returns a time, so any time is made up |
+
+`reply_check.py` looks for the same two mistakes, because a prompt can be forgotten.
+
+## voice.md
+
+Added to the end of the instructions for voice calls only. Speech brings mistakes that text does not.
+
+| Part | Why it is there |
+| --- | --- |
+| Ask again after half a sentence | In the first test the agent answered sentences the customer had not finished |
+| Repeat the date of birth, reference and payment date | A wrongly heard date of birth uses up one of two tries |
+| "Say you will take a moment" | Silence while a tool runs sounds like a dropped line |
+| Amounts in digits | The reply check can only compare an amount that it can read as a number |

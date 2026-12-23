@@ -1,0 +1,42 @@
+# Tells Render how to run the desk: one web app and one Postgres database, both in Singapore, which
+# is the closest Render region to India. Values marked "sync: false" are typed in by hand on Render.
+databases:
+  - name: control-desk-db
+    region: singapore
+    plan: basic-256mb
+
+services:
+  - type: web
+    name: control-desk
+    runtime: python
+    region: singapore
+    plan: starter  # the free plan goes to sleep, and a sleeping desk is too slow for a phone call
+    buildCommand: uv sync --frozen --no-dev
+    # Each new version starts the demo again with fresh tables. A real desk would never do this. It
+    # would change its tables step by step and keep the data.
+    preDeployCommand: uv run --no-dev python -m control_desk.seed
+    startCommand: uv run --no-dev uvicorn control_desk.app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: control-desk-db
+          property: connectionString
+      - key: DEMO_DATABASE
+        value: "yes"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DESK_TOOL_TOKEN
+        generateValue: true
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_VOICE_API_KEY
+        sync: false
+      - key: SARVAM_ORG_ID
+        sync: false
+      - key: SARVAM_WORKSPACE_ID
+        sync: false
+      - key: SARVAM_VOICE_AGENT_ID
+        sync: false

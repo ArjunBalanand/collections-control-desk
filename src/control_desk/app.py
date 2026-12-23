@@ -1,33 +1,25 @@
 """The web pages. Run with: uv run uvicorn control_desk.app:app --reload"""
 
-import os
 from collections import Counter
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
+from fastapi.staticfiles import StaticFiles
 
-from . import seed, worklist
+from . import seed, sign_in, voice, worklist
 from .agent import loop, prompt
 from .agent.model import Model, SarvamModel
-from .bank_policy import BankPolicy
-from .calls import Call, CallStore
+from .calls import CallStore
 from .db import Base, SessionLocal, engine
 from .policy_gate import NextStep
 from .systems.audit import AuditStore
 from .systems.collections import CollectionsSystem
-from .systems.crm import Customer
-from .systems.loans import Loan
 from .systems.outage import CAN_FAIL
 from .systems.settings import DeskSettings
-
-# One set of limits for the whole app.
-POLICY = BankPolicy()
-templates = Jinja2Templates(Path(__file__).parent / "templates")
+from .web import POLICY, AgentDb, Db, call_values, find_call, page
 
 
 # Runs once when the app starts: create any missing tables, and load the demo data if empty.
@@ -41,45 +33,19 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Collections control desk", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
+app.include_router(voice.router)
+sign_in.install(app)
 
 
-def get_session():
-    # Saves when the request succeeds, and undoes everything if it fails.
-    with SessionLocal.begin() as session:
-        yield session
-
-
-def get_agent_session():
-    # The agent saves after every step, so it needs a session that it can commit itself.
-    with SessionLocal() as session:
-        yield session
+# The host asks this to see whether the app is up. It says nothing about the desk.
+@app.get("/health")
+def health():
+    return {"ok": True}
 
 
 def get_model() -> Model:
     return SarvamModel()
-
-
-# A page that asks for "session: Db" is handed a session by FastAPI.
-# scope="function" saves the work before the reply is sent, so the next page sees it.
-Db = Annotated[Session, Depends(get_session, scope="function")]
-AgentDb = Annotated[Session, Depends(get_agent_session, scope="function")]
-
-
-def page(request: Request, name: str, session: Session, **values):
-    """Every page gets the desk settings, because the warnings at the top need them."""
-    values |= {
-        "settings": DeskSettings(session),
-        "can_fail": CAN_FAIL,
-        "has_key": bool(os.getenv("SARVAM_API_KEY")),
-    }
-    return templates.TemplateResponse(request, name, values)
-
-
-def find_call(session: Session, call_id: str) -> Call:
-    call = CallStore(session).get(call_id)
-    if call is None:
-        raise HTTPException(404, "No such call")
-    return call
 
 
 # The worklist. GET pages only read, with one exception: this page also closes abandoned calls.
@@ -111,11 +77,14 @@ def show_case(request: Request, case_id: str, session: Db):
         row=worklist.judge(session, case_id, POLICY),
         history=AuditStore(session).for_case(case_id),
         calls=CallStore(session).for_case(case_id),
+        voice_ready=voice.is_ready(),
     )
 
 
 @app.post("/cases/{case_id}/call")
-def start_call(case_id: str, session: Db):
+def start_call(
+    case_id: str, session: Db, channel: Annotated[Literal["text", "voice"], Form()] = "text"
+):
     if CollectionsSystem(session).get(case_id) is None:
         raise HTTPException(404, "No such case")
     store = CallStore(session)
@@ -127,34 +96,22 @@ def start_call(case_id: str, session: Db):
         if not row.decision.may_call:
             return RedirectResponse(f"/cases/{case_id}", status_code=303)
         name, language = row.facts.customer_name, row.facts.language
-        greeting = prompt.fixed_line(prompt.GREETINGS, language).format(name=name)
-        call = store.start(case_id, name, language, prompt.VERSION, greeting)
+        # In a voice call the greeting is saved once it has been spoken.
+        greeting = prompt.greeting(name, language) if channel == "text" else None
+        call = store.start(case_id, name, language, prompt.VERSION, greeting, channel)
     return RedirectResponse(f"/calls/{call.id}", status_code=303)
-
-
-def call_values(session: Session, call: Call) -> dict:
-    store = CallStore(session)
-    steps = store.steps(call)
-    case = CollectionsSystem(session).get(call.case_id)
-    loan = session.get(Loan, case.loan_id)
-    return {
-        "call": call,
-        # Tool requests and results are in the history for the model. People see only the talking.
-        "messages": [
-            message
-            for message in store.messages(call)
-            if message["role"] in ("user", "assistant") and message["content"]
-        ],
-        "steps": steps,
-        "rupees": sum(step.rupees for step in steps),
-        # Read straight from the table, so the tester's notes still show when the CRM is "down".
-        "customer": session.get(Customer, loan.customer_id),
-    }
 
 
 @app.get("/calls/{call_id}")
 def show_call(request: Request, call_id: str, session: Db):
-    return page(request, "call.html", session, **call_values(session, find_call(session, call_id)))
+    call = find_call(session, call_id)
+    return page(
+        request,
+        "call.html",
+        session,
+        **call_values(session, call),
+        voice_start=prompt.voice_start(call) if call.channel == "voice" else None,
+    )
 
 
 # Only the changing part of the call page. The browser asks for this while the agent is working.
@@ -174,7 +131,7 @@ def say(
     text: Annotated[str, Form(min_length=1, max_length=1000)],
 ):
     call = find_call(session, call_id)
-    if not CallStore(session).claim_turn(call):
+    if call.channel != "text" or not CallStore(session).claim_turn(call):
         raise HTTPException(409, "The call has ended, or a reply is already on its way")
     loop.answer(session, call, text, model, POLICY)
     return page(request, "_live_call.html", session, **call_values(session, call))

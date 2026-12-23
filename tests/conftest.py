@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,9 +9,10 @@ from sqlalchemy.pool import StaticPool
 
 from control_desk import seed
 from control_desk.agent.model import ModelReply, ToolCall
-from control_desk.app import app, get_agent_session, get_model, get_session
-from control_desk.db import Base
+from control_desk.app import app, get_model
+from control_desk.db import Base, make_engine
 from control_desk.systems.settings import DeskSettings
+from control_desk.web import get_agent_session, get_session
 
 
 class ScriptedModel:
@@ -44,16 +46,24 @@ def uses(name: str, **inputs) -> ModelReply:
 
 @pytest.fixture
 def session_maker():
-    """A fresh in-memory bank for each test, at 11:00 in the morning."""
-    engine = create_engine(
-        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
-    )
+    """A fresh bank for each test, at 11:00 in the morning.
+
+    It is normally in memory. Set TEST_DATABASE_URL to run the same tests on an empty Postgres.
+    """
+    if url := os.getenv("TEST_DATABASE_URL"):
+        engine = make_engine(url)
+        Base.metadata.drop_all(engine)
+    else:
+        engine = create_engine(
+            "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+        )
     Base.metadata.create_all(engine)
     maker = sessionmaker(engine)
     with maker.begin() as session:
         DeskSettings(session).set_demo_time("11:00")
         seed.fill(session)
-    return maker
+    yield maker
+    engine.dispose()
 
 
 @pytest.fixture

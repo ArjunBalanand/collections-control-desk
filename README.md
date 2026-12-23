@@ -3,8 +3,8 @@
 Decides which overdue loan customers may be called, holds the conversation, and records what was
 done. It covers the time from just before the due date to 30 days late.
 
-Customers and bank systems are simulated. The conversation is in text for now, and you play the
-customer. Nobody is phoned.
+Customers and bank systems are simulated. You play the customer, in text or by voice in the browser.
+Nobody is phoned.
 
 ## Run it
 
@@ -21,7 +21,18 @@ Open http://127.0.0.1:8000. The second command loads 12 made-up customers. Run i
 pull a new version, because it also brings the tables up to date.
 
 If it is outside 08:00 to 19:00 in India, nobody may be called. Set "Pretend it is" to 11:00.
-To run the tests, use `uv run pytest`.
+To run the tests, use `uv run pytest`. To run them on Postgres too, set `TEST_DATABASE_URL` to an
+**empty** database. The tests delete what is in it.
+
+## Put it online
+
+Voice calls need a public link, because Sarvam must be able to reach the tools.
+
+1. On Render, choose **New**, then **Blueprint**, and pick this repository. It reads `render.yaml`.
+2. Enter a password for `DEMO_PASSWORD` and your `SARVAM_API_KEY`. Leave the voice values for now.
+3. Open the link, sign in, and open **Voice agent set-up** at the bottom of the worklist. It lists
+   everything to enter in Sarvam Voice Agents.
+4. Add the four voice values on Render. The voice button then appears on each case.
 
 ## How it works
 
@@ -31,8 +42,9 @@ To run the tests, use `uv run pytest`.
 4. `agent/loop.py` runs the conversation. The model asks for tools, and our code runs them.
 5. `agent/tools.py` holds the six tools. Each checks its own rules.
 6. `agent/reply_check.py` reads every reply before the customer sees it.
-7. `calls.py` saves the conversation and every step.
-8. `app.py` shows the pages.
+7. `voice.py` connects Sarvam Voice Agents to the same tools and rules.
+8. `calls.py` saves the conversation and every step.
+9. `app.py` shows the pages.
 
 ## See it fail safely
 
@@ -47,11 +59,9 @@ The numbers a bank would choose, such as calls per day, are in `bank_policy.py`.
 
 ## Not built yet
 
-- The voice agent, on Sarvam Voice Agents and the same tools
+- A real voice call. The connection has only been tested with a stand-in for Sarvam
 - Following up promises and payments, and the human desk page
 - Evals with simulated borrowers
-- Sign-in (needed before this goes on a public link)
-- A run against Postgres. The code supports it, but only SQLite has been tested
 
 See [DECISIONS.md](DECISIONS.md) for the reasons behind each choice, and the
 [code tour](docs/code-tour.md) for an explanation of every file.

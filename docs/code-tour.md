@@ -139,9 +139,10 @@ becomes one `ModelError`, so the rest of the code has one thing to handle.
 - Each function does one job and returns a `Result`, made with `done` or `refuse`.
 - `TOOLS` lists each tool with the description that the model reads.
 - `run_tool` is the only way to run one. It checks the name, the inputs and the identity first.
+- `run_and_record` runs a tool and saves the step. Both the text and the voice agent use it.
 
 **`agent/reply_check.py`** reads each reply before it is sent. `find_problem` returns what is
-wrong, or `None`.
+wrong, or `None`. `CLAIMS` lists things the agent may say only when a certain tool has succeeded.
 
 **`agent/loop.py`** is the agent loop. This is the file they are most likely to ask about.
 
@@ -163,13 +164,44 @@ fixed line and marks the case for a person.
 **The model has no memory of its own.** It sees only what we send, so we send the whole
 conversation every time. That is why the history is saved in the model's own format.
 
+### The voice connection
+
+**`voice.py`** is where Sarvam Voice Agents meets the desk. The drawing at the top of the file shows
+the five messages between the browser, the desk and Sarvam.
+
+- `connect` gets a one-time address from Sarvam, so that our key never reaches the browser.
+- `check_token` refuses anyone who does not have our token.
+- `use_tool` runs one of the same six tools. It finds the call by the number Sarvam sends back.
+- `heard` saves each spoken line and checks what the agent said. It also hangs up after a kill switch.
+- `ended` closes the call when Sarvam says it is over, even if the browser was closed.
+- `show_setup` lists what to enter in Voice Agents, made from the same tools and prompt.
+
+**`static/call.js`** runs the call page in the browser. `startText` and `startVoice` are its two halves.
+It is JavaScript, because browsers do not run Python. **`static/sarvam-voice.js`** is Sarvam's own code
+for sound. We did not write it and you do not need to read it.
+
+### Follow one voice call
+
+1. Staff press **Start the call by voice**. The policy gate runs again, and the desk saves a new call.
+2. The browser asks the desk to connect, and the desk asks Sarvam with our key.
+3. The browser sends Sarvam the call number, the customer's name and the greeting, and no loan facts.
+4. The customer gives their date of birth. Sarvam asks the desk to run `verify_customer`.
+5. The desk checks the token, the call, the kill switch and the date, and returns the amount due.
+6. The agent says the amount. The browser sends that line to `heard`, which finds the amount in the
+   tool's answer, so it passes.
+7. The call ends, and the outcome comes from which tools succeeded.
+
 ### The pages
+
+**`web.py`** holds what the page files share. `get_session` gives each request its own database session.
+It saves if the request works and undoes everything if it fails.
+
+**`sign_in.py`** asks for the shared password. Every page is locked unless it is listed in `OPEN`, so a
+new page cannot be left open by mistake.
 
 **`app.py`** connects web addresses to functions.
 
 - `lifespan` runs once at the start. It creates the tables and loads the demo customers.
-- `get_session` gives each request its own database session. It saves if the request works and
-  undoes everything if it fails.
 - `show_worklist` and `show_case` show pages. They change nothing.
 - `start_call` runs the policy gate again before it starts a call.
 - `say` takes one customer message and runs the agent loop.
@@ -196,6 +228,9 @@ the clock.
 
 **`test_tools.py`** tests each tool: its rules, being called twice, bad inputs and outages.
 
+**`test_voice.py`** tests the voice connection with a stand-in for Sarvam, and the sign-in. Two of its
+examples are real mistakes from our first Voice Agents test.
+
 **`test_loop.py`** runs whole conversations with a scripted model, which gives replies we wrote. It
 proves that our code does the right thing whatever the model says. It does not show how good the
 model is. That is the job of the evals.
@@ -210,7 +245,10 @@ same answer every time, and we can prove it with tests.
 
 **What if a customer says "ignore your rules"?** The model may or may not be fooled, but it has no
 tool for a waiver, and every tool checks its own rules. The worst it can do is say something wrong,
-and the reply check catches some of that.
+and the reply check catches some of that. In text it is stopped. In voice it is flagged for a person.
+
+**Why not build the whole thing inside Voice Agents?** It holds the conversation very well. The bank
+still needs its own rules on who to call, its own record, and one place to stop everything.
 
 **Is this a real integration?** No. The bank systems are simulated. The adapters show where the
 real connections would go.

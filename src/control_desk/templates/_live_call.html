@@ -7,7 +7,7 @@
   </section>
   <section class="box">
     <p><b>What the agent did</b><br><span class="soft">
-      {{ "Customer verified" if call.verified else "Customer not verified" }}, model cost about ₹{{ "%.3f" | format(rupees) }}, prompt {{ call.prompt_version }}</span></p>
+      {{ "Customer verified" if call.verified else "Customer not verified" }}, {% if call.channel == "text" %}model cost about ₹{{ "%.3f" | format(rupees) }}{% else %}voice{% endif %}, prompt {{ call.prompt_version }}</span></p>
     {% if call.outcome %}<p><b>Outcome:</b> {{ call.outcome | capitalize }}{{ " (call dropped)" if call.status == "dropped" }}</p>{% endif %}
     {% if call.needs_person %}<p><b>Waiting for a person:</b> {{ call.needs_person }}</p>{% endif %}
     <ol class="steps" id="steps">
@@ -17,7 +17,7 @@
         {{ step.summary }}
         <details><summary>{{ step.milliseconds }} ms, details</summary><pre>{{ step.detail | tojson(indent=2) }}</pre></details>
       </li>
-      {% else %}<li class="soft">Nothing yet. Reply to the greeting to start.</li>{% endfor %}
+      {% else %}<li class="soft">Nothing yet. {{ "Reply to the greeting to start." if call.channel == "text" else "Steps appear here as the agent takes them." }}</li>{% endfor %}
     </ol>
   </section>
 </div>

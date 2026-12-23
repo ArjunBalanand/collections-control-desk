@@ -187,7 +187,7 @@ def test_good_replies_pass(good):
         {"role": "tool", "content": '{"ok": true, "amount_due": 18200}'},
         {"role": "user", "content": "Can I pay 5000?"},
     ]
-    assert find_problem(good, history, link_sent=False) is None
+    assert find_problem(good, history, tools_done=set()) is None
 
 
 # The connection to Sarvam, with the network faked

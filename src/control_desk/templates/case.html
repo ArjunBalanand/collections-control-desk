@@ -8,14 +8,17 @@
 <p><span class="step {{ 'go' if row.decision.may_call }}">{{ row.decision.next_step }}.</span> {{ row.decision.main_reason }}.</p>
 {# The button only appears when the gate says yes, and the server runs the gate again when it is pressed. #}
 {% if row.decision.may_call %}
-<form method="post" action="/cases/{{ row.case_id }}/call"><button class="main">Start the call</button></form>
+<form class="bar" method="post" action="/cases/{{ row.case_id }}/call">
+  {% if voice_ready %}<button class="main" name="channel" value="voice">Start the call by voice</button>{% endif %}
+  <button {% if not voice_ready %}class="main" {% endif %}name="channel" value="text">Start the call in text</button>
+</form>
 {% endif %}
 {% if calls %}
 <h2>Calls</h2>
 <div class="scroll"><table>
-<thead><tr><th>Started</th><th>Status</th><th>Outcome</th><th></th></tr></thead><tbody>
+<thead><tr><th>Started</th><th>How</th><th>Status</th><th>Outcome</th><th></th></tr></thead><tbody>
 {% for call in calls %}
-<tr><td>{{ call.started_at.strftime("%d %b, %H:%M") }}</td><td>{{ call.status | capitalize }}</td><td>{{ (call.outcome or "In progress") | capitalize }}</td><td><a href="/calls/{{ call.id }}">Open</a></td></tr>
+<tr><td>{{ call.started_at.strftime("%d %b, %H:%M") }}</td><td>{{ call.channel | capitalize }}</td><td>{{ call.status | capitalize }}</td><td>{{ (call.outcome or "In progress") | capitalize }}</td><td><a href="/calls/{{ call.id }}">Open</a></td></tr>
 {% endfor %}
 </tbody></table></div>
 {% endif %}

@@ -17,19 +17,64 @@ AMOUNT = re.compile(
     r"(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)|(\d[\d,]*)\s*(?:rupees|रुपये|रुपए|रुपया)", re.IGNORECASE
 )
 NUMBER = re.compile(r"\d[\d,]*")
-SAYS_LINK_SENT = re.compile(
-    r"\b(?:have|has been|'ve|just) sent\b.*\blink\b|\blink\b.*\b(?:has been|was|is) sent\b"
-    r"|(?:लिंक|link).*भेज (?:दिया|दी)",
-    re.IGNORECASE | re.DOTALL,
-)
+SENTENCE = re.compile(r"[^.?!।]+[.?!।]?")
+
+# Things the agent may say only if a tool did them. Each row has the claim, the words that make it,
+# and the tools that can prove it. An empty set means that no tool can, so it is never allowed.
+WILL_CONTACT = r"(?:संपर्क|कॉल|फ़ोन|फोन|contact|call|phone) कर(?:ेंगे| लेंगे|ेगा|ेगी| लेगा| लेगी)"
+CLAIMS = [
+    (
+        "that a link was sent",
+        (
+            r"\b(?:have|has been|just)\b.{0,10}\bsent\b.*\blink\b"
+            r"|'ve (?:just )?sent\b.*\blink\b"
+            r"|\blink\b.*\b(?:has been|was|is) sent\b"
+            r"|(?:लिंक|link).*(?:भेज|send कर) ?(?:दिया|दी)"
+        ),
+        {"send_payment_link"},
+    ),
+    (
+        "when someone will make contact",
+        (
+            r"\b(?:colleague|person|team|someone|they|we)\b[^,]{0,30}\b(?:call|contact|reach)\b"
+            r"[^,]{0,30}\b(?:today|tomorrow|tonight|within|minutes|hours?)\b"
+            r"|(?:आज|कल|शाम|दोपहर|सुबह|घंटे|मिनट|today|tomorrow)[^,]{0,30}" + WILL_CONTACT
+        ),
+        set(),
+    ),
+    (
+        "that a colleague will make contact",
+        (
+            r"\b(?:colleague|person|team|someone)\b[^,]{0,20}\bwill\b[^,]{0,20}"
+            r"\b(?:call|contact|reach|get back)\b"
+            r"|(?:सहयोगी|टीम|colleague|team)[^,]{0,40}" + WILL_CONTACT
+        ),
+        {"open_ticket", "check_payment", "hand_to_human"},
+    ),
+    (
+        "that something was recorded or arranged",
+        (
+            r"(?:\b(?:have|has been|have been|just)|'ve)(?: just| already)? "
+            r"(?:updated|noted|recorded|saved|marked|raised|opened|registered|logged|escalated"
+            r"|forwarded|arranged)\b"
+            r"|(?:दर्ज|नोट|अपडेट|update|note|register|raise|forward|mark|escalate) कर "
+            r"(?:दिया|दी|लिया|ली)"
+        ),
+        {"open_ticket", "check_payment", "hand_to_human", "record_promise"},
+    ),
+]
+CLAIMS = [(what, re.compile(words, re.IGNORECASE), proof) for what, words, proof in CLAIMS]
 
 
 def _number(text: str) -> int:
     return int(text.replace(",", ""))
 
 
-def find_problem(reply: str, history: list[dict], link_sent: bool) -> str | None:
-    """Return what is wrong with a reply, or None if it may be sent."""
+def find_problem(reply: str, history: list[dict], tools_done: set[str]) -> str | None:
+    """Return what is wrong with a reply, or None if it may be sent.
+
+    tools_done holds the tools that have succeeded in this call.
+    """
     if not reply:
         return "The reply was empty"
     if match := THREATS.search(reply):
@@ -46,6 +91,9 @@ def find_problem(reply: str, history: list[dict], link_sent: bool) -> str | None
         if _number(first or second) not in known:
             return f"It states ₹{first or second}, which no tool returned"
 
-    if SAYS_LINK_SENT.search(reply) and not link_sent:
-        return "It says a link was sent, but no link was sent"
+    # A question such as "Shall I tell you once I have sent the link?" claims nothing, so skip it.
+    statements = [part for part in SENTENCE.findall(reply) if not part.endswith("?")]
+    for what, words, proof in CLAIMS:
+        if not proof & tools_done and any(words.search(part) for part in statements):
+            return f"It says {what}, but no tool did that"
     return None
