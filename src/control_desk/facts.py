@@ -12,6 +12,7 @@ from .systems.consent import ConsentRegistry
 from .systems.crm import Crm
 from .systems.grievance import GrievanceDesk
 from .systems.loans import LoanSystem
+from .systems.outage import SystemDown
 from .systems.payments import PaymentsHub
 from .systems.settings import DeskSettings
 
@@ -39,6 +40,21 @@ class CaseFacts:
     attempts_this_week: int
     promise_pay_by: date | None
     broke_promise: bool
+
+
+@dataclass(frozen=True)
+class Shown:
+    """The few facts that staff see on every page. None means the system that knows is down.
+
+    This is only for showing. The policy gate never sees it, so it can never lead to a call.
+    """
+
+    customer_name: str | None = None
+    language: str | None = None
+    product: str | None = None
+    loan_id: str | None = None
+    amount_due: int | None = None
+    days_late: int | None = None
 
 
 class MissingRecord(Exception):
@@ -103,4 +119,35 @@ def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
         ),
         promise_pay_by=promise.pay_by if promise else None,
         broke_promise=collections.has_broken_promise(case_id, today),
+    )
+
+
+def still_known(session: Session, case_id: str, policy: BankPolicy) -> Shown:
+    """Used when gather failed because a bank system is down. Reads what the others still know.
+
+    If the loan system is down, the name is missing too, because the loan leads to the customer.
+    """
+    today = DeskSettings(session).now().date()
+    case = CollectionsSystem(session).get(case_id)
+    try:
+        loans = LoanSystem(session)
+    except SystemDown:
+        return Shown()
+    loan = loans.get(case.loan_id) if case else None
+    if loan is None:
+        return Shown()
+    due_date = loans.oldest_unpaid_date(loan.id)
+    try:
+        customer = Crm(session).get(loan.customer_id)
+    except SystemDown:
+        customer = None
+    return Shown(
+        customer_name=customer.name if customer else None,
+        language=customer.language if customer else None,
+        product=loan.product,
+        loan_id=loan.id,
+        amount_due=loans.amount_due(
+            loan.id, up_to=today + timedelta(days=policy.remind_days_before_due)
+        ),
+        days_late=(today - due_date).days if due_date else 0,
     )

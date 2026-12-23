@@ -1,5 +1,7 @@
 """Runs the made-up bank through the real systems, gate and pages."""
 
+import pytest
+
 from control_desk import seed, worklist
 from control_desk.bank_policy import BankPolicy
 from control_desk.policy_gate import NextStep
@@ -57,6 +59,27 @@ def test_case_page_shows_the_unmatched_payment(page):
     assert (
         "₹4,850 from this customer has arrived but is not matched" in page.get("/cases/CASE02").text
     )
+
+
+@pytest.mark.parametrize(
+    "down, name, due",
+    [
+        ("Payments hub", True, True),
+        ("Consent registry", True, True),
+        ("Grievance desk", True, True),
+        ("CRM", False, True),
+        ("Loan system", False, False),  # the loan leads to the customer, so both are lost
+    ],
+)
+def test_an_outage_stops_calls_but_hides_only_what_is_down(page, down, name, due):
+    worklist_page = page.post("/demo-failure", data={"system": down}).text
+    case_page = page.get("/cases/CASE02").text
+    for text in (worklist_page, case_page):
+        assert f"The {down} is not answering" in text
+        assert ("Priya Nair" in text) == name
+        assert ("₹4,850" in text) == due
+    assert 'class="step go">Call' not in worklist_page
+    assert "Start the call" not in case_page
 
 
 def test_reset_can_run_twice(session_maker):
