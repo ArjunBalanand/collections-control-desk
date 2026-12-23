@@ -148,7 +148,7 @@ Huang, Yang and Zhang, "How Good is AI at Twisting Arms?",
 
 | Failure | What the desk does |
 | --- | --- |
-| A bank system is down before a call | The gate cannot see every fact, so nobody is called |
+| A bank system is down before a call | The gate cannot see every fact, so nobody is called. Staff still see what the other systems know |
 | A bank system is down during a call | The tool refuses and tells the agent not to guess or ask for payment |
 | The payment is found but no ticket can be raised | The case is marked for a person in our own table, which still stops calls |
 | The model is slow or returns an error | One more try, then a fixed line and a person takes over |

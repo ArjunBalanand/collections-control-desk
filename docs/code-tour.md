@@ -98,7 +98,8 @@ stored in the database.
 ### The thinking
 
 **`facts.py`** is step 1. `CaseFacts` is the form and `gather` fills it in. If a loan or customer
-is missing, it stops with an error.
+is missing, it stops with an error. If a bank system is down, `still_known` reads what the others can
+still tell us, only to show it on the page. The gate never sees it.
 
 **`policy_gate.py`** is step 2, and the most important file.
 

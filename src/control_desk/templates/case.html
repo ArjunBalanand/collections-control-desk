@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% set name = row.facts.customer_name if row.facts else row.case_id %}
+{% set shown = row.shown %}
+{% set name = shown.customer_name or row.case_id %}
 {% block title %}{{ name }}{% endblock %}
 {% block body %}
 <p><a href="/">Back to the worklist</a></p>
 <h1>{{ name }}</h1>
-{% if row.facts %}<p class="soft">{{ row.facts.product }} {{ row.facts.loan_id }}, speaks {{ row.facts.language }}, ₹{{ "{:,}".format(row.facts.amount_due) }} due</p>{% endif %}
+{% if shown.loan_id %}<p class="soft">{{ shown.product }} {{ shown.loan_id }}{% if shown.language %}, speaks {{ shown.language }}{% endif %}, ₹{{ "{:,}".format(shown.amount_due) }} due</p>{% endif %}
 <p><span class="step {{ 'go' if row.decision.may_call }}">{{ row.decision.next_step }}.</span> {{ row.decision.main_reason }}.</p>
 {# The button only appears when the gate says yes, and the server runs the gate again when it is pressed. #}
 {% if row.decision.may_call %}
