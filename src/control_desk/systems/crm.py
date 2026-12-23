@@ -5,6 +5,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from ..db import Base
 
 
+# One row per customer. This is personal data, so only the CRM table holds it.
 class Customer(Base):
     __tablename__ = "crm_customer"
     id: Mapped[str] = mapped_column(primary_key=True)
@@ -15,6 +16,7 @@ class Customer(Base):
     care_flag: Mapped[str | None]
 
 
+# The adapter for this system.
 class Crm:
     def __init__(self, session: Session):
         self.session = session

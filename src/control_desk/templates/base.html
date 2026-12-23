@@ -25,6 +25,7 @@
 </style>
 </head>
 <body><main>
+{# Shared by every page: the styles above and these two warnings. #}
 {% if settings.calling_paused %}<div class="notice">The kill switch is on. No calls will be made.</div>{% endif %}
 {% if settings.demo_time %}<div class="notice">The desk is pretending it is {{ settings.demo_time }} in India.</div>{% endif %}
 {% block body %}{% endblock %}

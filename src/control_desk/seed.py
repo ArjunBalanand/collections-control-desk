@@ -36,11 +36,13 @@ PEOPLE = [
 
 
 def fill(session: Session) -> None:
+    # Everything below is set relative to today, so "6 days late" is always 6 days late.
     now = DeskSettings(session).now()
     today = now.date()
     yesterday = datetime.combine(today - timedelta(days=1), time(11, 0))
 
     for number, name, language, product, amount, days_late in PEOPLE:
+        # :02 pads the number to two digits, so 1 becomes CU01, LN01 and CASE01.
         customer_id, loan_id, case_id = f"CU{number:02}", f"LN{number:02}", f"CASE{number:02}"
         # These numbers cannot be dialled: no Indian mobile number starts with 0.
         phone = f"+9100000000{number:02}"
@@ -80,12 +82,14 @@ def fill(session: Session) -> None:
 
 
 def reset(session: Session) -> None:
+    # Empty the tables in reverse order, so rows that point at others go first.
     for table in reversed(Base.metadata.sorted_tables):
         session.execute(table.delete())
     session.expire_all()
     fill(session)
 
 
+# This part runs only when the file is started directly, not when another file imports it.
 if __name__ == "__main__":
     if engine.dialect.name != "sqlite" and os.getenv("DEMO_DATABASE") != "yes":
         raise SystemExit("This deletes every row. Set DEMO_DATABASE=yes if that is what you want.")

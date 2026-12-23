@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import time
 
 
+# frozen=True means nothing can change these numbers while the app is running.
+# To change a limit, edit this file, so the change is reviewed and shows in the Git history.
 @dataclass(frozen=True)
 class BankPolicy:
     contact_opens: time = time(8, 0)  # RBI, paragraph 454Y(4)

@@ -12,6 +12,8 @@ from .bank_policy import BankPolicy
 from .facts import CaseFacts
 
 
+# A fixed list of outcomes. A typing mistake such as NextStep.CAL fails at once,
+# whereas the plain text "Cal" would pass unnoticed.
 class NextStep(StrEnum):
     """What happens to the case. When several rules fail, the one highest in this list wins."""
 
@@ -22,6 +24,8 @@ class NextStep(StrEnum):
     CALL = "Call"
 
 
+# The result of one rule. It carries its own explanation, so the page and the audit store
+# show the same reason.
 @dataclass(frozen=True)
 class Check:
     rule: str
@@ -31,6 +35,7 @@ class Check:
     if_failed: NextStep
 
 
+# The final answer, with every check behind it.
 @dataclass(frozen=True)
 class Decision:
     next_step: NextStep
@@ -42,13 +47,16 @@ class Decision:
 
     @property
     def main_reason(self) -> str:
+        # Several rules may have failed. Show the one that decided the next step.
         for check in self.checks:
             if not check.passed and check.if_failed is self.next_step:
                 return check.reason
         return "Every rule passed"
 
 
+# The heart of the project: facts in, decision out. It changes nothing and calls nothing.
 def decide(facts: CaseFacts, policy: BankPolicy) -> Decision:
+    # Run every rule and keep every result. To add a rule, write a function and list it here.
     checks = [
         _something_due(facts, policy),
         _no_unmatched_payment(facts),
@@ -61,12 +69,14 @@ def decide(facts: CaseFacts, policy: BankPolicy) -> Decision:
         _within_hours(facts, policy),
         _not_too_often(facts, policy),
     ]
+    # The set of next steps asked for by the rules that failed.
     failed = {check.if_failed for check in checks if not check.passed}
     # NextStep lists the strongest outcome first, so the first one that failed wins.
     next_step = next((step for step in NextStep if step in failed), NextStep.CALL)
     return Decision(next_step, checks)
 
 
+# Rule 1. Nobody should get a payment call when nothing is owed.
 def _something_due(facts: CaseFacts, policy: BankPolicy) -> Check:
     passed = facts.amount_due > 0
     reason = (
@@ -77,6 +87,7 @@ def _something_due(facts: CaseFacts, policy: BankPolicy) -> Check:
     return Check("Something is due", passed, reason, "Loan system", NextStep.NOTHING_DUE)
 
 
+# Rule 2. The customer may have paid already without the loan system knowing.
 def _no_unmatched_payment(facts: CaseFacts) -> Check:
     # Any unmatched money stops the call, even a part payment. A person checks it first.
     passed = facts.unmatched_amount == 0
@@ -88,18 +99,21 @@ def _no_unmatched_payment(facts: CaseFacts) -> Check:
     return Check("No payment waiting", passed, reason, "Payments hub", NextStep.MATCH_PAYMENT)
 
 
+# Rule 3. A person is already handling a dispute, complaint or hardship case.
 def _no_open_ticket(facts: CaseFacts) -> Check:
     passed = facts.open_ticket is None
     reason = "No open ticket" if passed else f"A {facts.open_ticket} ticket is open"
     return Check("No open ticket", passed, reason, "Bank policy", NextStep.HUMAN)
 
 
+# Rule 4. RBI names bereavement, medical emergencies and similar occasions.
 def _no_care_flag(facts: CaseFacts) -> Check:
     passed = facts.care_flag is None
     reason = "No care flag" if passed else f"The CRM shows: {facts.care_flag}"
     return Check("Suitable occasion", passed, reason, "RBI 454Y(6)", NextStep.HUMAN)
 
 
+# Rule 5. The customer has agreed to be called.
 def _voice_allowed(facts: CaseFacts) -> Check:
     # A missing record fails too. If we do not know, we do not call.
     reasons = {
@@ -112,6 +126,7 @@ def _voice_allowed(facts: CaseFacts) -> Check:
     return Check("Calls allowed", passed, reason, "Bank policy", NextStep.HUMAN)
 
 
+# Rule 6. Later cases need a specialist, and are outside this project.
 def _early_stage(facts: CaseFacts, policy: BankPolicy) -> Check:
     passed = facts.days_late <= policy.hand_over_after_days_late
     if facts.days_late < 0:
@@ -121,13 +136,16 @@ def _early_stage(facts: CaseFacts, policy: BankPolicy) -> Check:
     return Check("Early stage", passed, reason, "Bank policy", NextStep.HUMAN)
 
 
+# Rule 7. The kill switch. One click must be able to stop everything.
 def _calling_on(facts: CaseFacts) -> Check:
     passed = not facts.calling_paused
     reason = "Calling is on" if passed else "The kill switch is on"
     return Check("Calling is on", passed, reason, "RBI AI guidance", NextStep.WAIT)
 
 
+# Rule 8. If they said Friday, do not chase them on Wednesday.
 def _no_open_promise(facts: CaseFacts) -> Check:
+    # "<" and not "<=": the customer has until the end of the promised day.
     passed = facts.promise_pay_by is None or facts.promise_pay_by < facts.now.date()
     if facts.promise_pay_by is None:
         reason = "No open promise"
@@ -138,7 +156,9 @@ def _no_open_promise(facts: CaseFacts) -> Check:
     return Check("No open promise", passed, reason, "Bank policy", NextStep.WAIT)
 
 
+# Rule 9. The call must start and finish inside the permitted hours.
 def _within_hours(facts: CaseFacts, policy: BankPolicy) -> Check:
+    # Python cannot subtract minutes from a time alone, so attach today's date first.
     closes = datetime.combine(facts.now.date(), policy.contact_closes)
     last_start = (closes - timedelta(minutes=policy.longest_call_minutes)).time()
     passed = policy.contact_opens <= facts.now.time() <= last_start
@@ -149,6 +169,7 @@ def _within_hours(facts: CaseFacts, policy: BankPolicy) -> Check:
     return Check("Within contact hours", passed, reason, "RBI 454Y(4)", NextStep.WAIT)
 
 
+# Rule 10. Two limits, one for the day and one for the week. Both must hold.
 def _not_too_often(facts: CaseFacts, policy: BankPolicy) -> Check:
     passed = (
         facts.attempts_today < policy.max_attempts_per_day

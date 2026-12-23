@@ -9,6 +9,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Rule</th><th>Result</th><th>What we found</th><th>Where the rule comes from</th></tr></thead>
 <tbody>
+{# One table row per rule, including the rules that passed. #}
 {% for check in row.decision.checks %}
 <tr><td>{{ check.rule }}</td><td class="step {{ 'go' if check.passed else 'stop' }}">{{ "Pass" if check.passed else "Stop" }}</td><td>{{ check.reason }}</td><td class="soft">{{ check.source }}</td></tr>
 {% endfor %}

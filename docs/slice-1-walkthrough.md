@@ -16,6 +16,8 @@ You should see 4 customers marked Call.
 
 ## 3. Read the code in this order (15 minutes)
 
+Keep the [code tour](code-tour.md) open beside it. It explains every file and the Python in it.
+
 1. `bank_policy.py`: the numbers a bank would set.
 2. `systems/payments.py`: one bank system. The class with `__tablename__` is the table. The class
    at the bottom is the adapter, the only way the rest of the code reaches it.

@@ -11,6 +11,7 @@ from .systems.audit import AuditStore
 from .systems.collections import CollectionsSystem
 
 
+# One line on the worklist: the facts and the decision made from them.
 @dataclass(frozen=True)
 class Row:
     facts: CaseFacts
@@ -18,15 +19,19 @@ class Row:
 
 
 def judge(session: Session, case_id: str, policy: BankPolicy) -> Row:
+    # Step 1, then step 2.
     facts = gather(session, case_id, policy)
     return Row(facts, decide(facts, policy))
 
 
 def build(session: Session, policy: BankPolicy) -> list[Row]:
+    # Judge every case. This is simple but asks the database several questions per case.
+    # It suits a demo. A bank with lakhs of cases would gather the facts in bulk.
     return [judge(session, case.id, policy) for case in CollectionsSystem(session).cases()]
 
 
 def record(session: Session, rows: list[Row]) -> None:
+    # Save the outcome, the reason and the failed rules, so the decision can be explained later.
     audit = AuditStore(session)
     for row in rows:
         audit.add(

@@ -33,10 +33,11 @@ The numbers a bank would choose, such as calls per day, are in `bank_policy.py`.
 
 ## Not built yet
 
-- The text and voice agents, and their tools
+- The agent: its loop, its tools, and voice
 - Checking what the customer said against bank records after a call
 - Following up promises, and the human desk
 - Sign-in (needed before this goes on a public link)
 - A run against Postgres. The code supports it, but only SQLite has been tested
 
-See [DECISIONS.md](DECISIONS.md) for the reasons behind each choice.
+See [DECISIONS.md](DECISIONS.md) for the reasons behind each choice, and the
+[code tour](docs/code-tour.md) for an explanation of every file.

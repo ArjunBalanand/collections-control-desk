@@ -43,13 +43,17 @@ class MissingRecord(Exception):
 
 
 def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
+    # Open the adapters we use more than once.
     settings = DeskSettings(session)
     collections = CollectionsSystem(session)
     loans = LoanSystem(session)
+    # Ask for the time once. If each rule asked separately, two rules could see different times.
     now = settings.now()
     today = now.date()
     start_of_today = datetime.combine(today, time.min)
 
+    # Follow the chain: case -> loan -> customer. If a link is missing, stop with an error.
+    # A guess here could mean calling the wrong person.
     case = collections.get(case_id)
     if case is None:
         raise MissingRecord(f"no case {case_id}")
@@ -60,14 +64,18 @@ def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
     if customer is None:
         raise MissingRecord(f"no customer {loan.customer_id}")
 
+    # Now collect the money facts.
     due_date = loans.oldest_unpaid_date(loan.id)
+    # Include an instalment due in the next few days, so that reminders are possible.
     reminder_window = today + timedelta(days=policy.remind_days_before_due)
     # Look for unmatched money from a week before the due date, in case the customer paid early.
     since = datetime.combine((due_date or today) - timedelta(days=7), time.min)
     unmatched = PaymentsHub(session).unmatched_from(customer.phone, since)
+    # Collect what staff are already doing for this customer.
     ticket = GrievanceDesk(session).open_ticket(loan.id)
     promise = collections.open_promise(case_id)
 
+    # Fill in the sheet. From here on, no code needs to look at a bank system to judge the case.
     return CaseFacts(
         case_id=case.id,
         loan_id=loan.id,
@@ -78,12 +86,14 @@ def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
         calling_paused=settings.calling_paused,
         amount_due=loans.amount_due(loan.id, up_to=reminder_window),
         due_date=due_date,
+        # Subtracting two dates gives a gap in time, and .days turns it into a whole number.
         days_late=(today - due_date).days if due_date else 0,
         unmatched_amount=sum(payment.amount for payment in unmatched),
         open_ticket=ticket.kind if ticket else None,
         care_flag=customer.care_flag,
         voice_allowed=ConsentRegistry(session).voice_allowed(customer.id),
         attempts_today=collections.attempts_between(case_id, start_of_today, now),
+        # Six days back plus today makes seven days.
         attempts_this_week=collections.attempts_between(
             case_id, start_of_today - timedelta(days=6), now
         ),

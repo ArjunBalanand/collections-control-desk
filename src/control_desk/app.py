@@ -18,10 +18,12 @@ from .systems.audit import AuditStore
 from .systems.collections import CollectionsSystem
 from .systems.settings import DeskSettings
 
+# One set of limits for the whole app.
 POLICY = BankPolicy()
 templates = Jinja2Templates(Path(__file__).parent / "templates")
 
 
+# Runs once when the app starts: create any missing tables, and load the demo data if empty.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
@@ -40,17 +42,22 @@ def get_session():
         yield session
 
 
+# A page that asks for "session: Db" is handed a session by FastAPI.
+# scope="function" saves the work before the reply is sent, so the next page sees it.
 Db = Annotated[Session, Depends(get_session, scope="function")]
 
 
+# The worklist. GET pages only read. They never change data.
 @app.get("/")
 def show_worklist(request: Request, session: Db):
+    # All the thinking happens in worklist, facts and policy_gate. This file only shows it.
     rows = worklist.build(session, POLICY)
     counts = Counter(row.decision.next_step for row in rows)
     return templates.TemplateResponse(
         request,
         "worklist.html",
         {
+            # Customers who may be called come first.
             "rows": sorted(rows, key=lambda row: not row.decision.may_call),
             "counts": [(step, counts[step]) for step in reversed(NextStep)],
             "settings": DeskSettings(session),
@@ -58,6 +65,7 @@ def show_worklist(request: Request, session: Db):
     )
 
 
+# One case. {case_id} in the address becomes the case_id value below.
 @app.get("/cases/{case_id}")
 def show_case(request: Request, case_id: str, session: Db):
     if CollectionsSystem(session).get(case_id) is None:
@@ -73,12 +81,15 @@ def show_case(request: Request, case_id: str, session: Db):
     )
 
 
+# POST pages change something, then send the browser back to the worklist.
+# Status 303 means "now load that page", so a refresh does not repeat the change.
 @app.post("/record")
 def record_decisions(session: Db):
     worklist.record(session, worklist.build(session, POLICY))
     return RedirectResponse("/", status_code=303)
 
 
+# Stop or resume all calling. The change itself goes in the audit store too.
 @app.post("/kill-switch")
 def set_kill_switch(session: Db, paused: Annotated[bool, Form()]):
     settings = DeskSettings(session)
@@ -87,12 +98,14 @@ def set_kill_switch(session: Db, paused: Annotated[bool, Form()]):
     return RedirectResponse("/", status_code=303)
 
 
+# Pretend it is another time of day, to show the contact-hours rule in a demo.
 @app.post("/demo-time")
 def set_demo_time(session: Db, time: Annotated[str, Form()] = ""):
     settings = DeskSettings(session)
     try:
         settings.set_demo_time(time)
     except ValueError:
+        # 422 means "I understood the request, but the value is not valid".
         raise HTTPException(422, "Use a time such as 19:05")
     AuditStore(session).add(settings.now(), "demo time", time=time or "real")
     return RedirectResponse("/", status_code=303)

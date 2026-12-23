@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block body %}
+{# Text in double braces is filled in by Python. "if" and "for" work as they do in Python. #}
 <h1>Collections control desk</h1>
 <p class="soft">Who we may call right now, and why. Customers and bank systems are simulated.</p>
 <ul class="counts">{% for step, count in counts %}<li><b>{{ count }}</b>{{ step }}</li>{% endfor %}</ul>
@@ -18,6 +19,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Customer</th><th class="num">Due</th><th class="num">Days late</th><th>Next step</th><th>Reason</th></tr></thead>
 <tbody>
+{# One table row per case. Green is used only for customers who may be called. #}
 {% for row in rows %}
 <tr>
   <td><a href="/cases/{{ row.facts.case_id }}">{{ row.facts.customer_name }}</a><br><span class="soft">{{ row.facts.product }}, {{ row.facts.language }}</span></td>
