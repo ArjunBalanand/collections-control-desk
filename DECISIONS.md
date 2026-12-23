@@ -42,9 +42,14 @@ RBI bars excessive calling (paragraph 454Z). The summary of the directions we re
 Decimal numbers can pick up tiny rounding errors. Whole numbers cannot. A real system would store
 paise, also as whole numbers.
 
-## We are building our own agent, not using a ready-made one
+## Two ways to talk to the customer, one harness
 
-Not built yet, but decided. Sarvam Voice Agents can run a whole conversation, but then the agent
-loop, its memory and its limits would sit inside that product. The task is to build the harness, so
-those parts belong in this code. We will use Sarvam's models for the language and speech work.
-Sarvam Voice Agents could later be a second way in, using the same tools.
+Not built yet, but decided. Sarvam Voice Agents will run the voice calls, because it already
+handles turn-taking, interruptions, languages and phone lines. Our own text agent will show the
+loop, the memory and the limits in code we can explain, and will run most of the tests.
+
+Both use the same tools, rules and bank systems. The rules sit inside the tools, so they hold
+whichever agent is talking. The cost of this choice is two agents to test, so both will share one
+set of instructions.
+
+If Sarvam Voice Agents does not work on our account, we will add speech to the text agent.
