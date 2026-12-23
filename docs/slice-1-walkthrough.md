@@ -29,7 +29,7 @@ The bank wants to keep cases for 45 days instead of 30.
 
 1. Change the number in `bank_policy.py`.
 2. Refresh the page. What happened to **Deepak Singh**, who is 43 days late?
-3. Run `uv run pytest`. Two tests fail. Read what each one expected.
+3. Run `uv run pytest`. Three tests fail. Read what each one expected.
 4. Decide whether the code or the tests are wrong now. Then change the number back to 30.
 
 ## 5. Check yourself
