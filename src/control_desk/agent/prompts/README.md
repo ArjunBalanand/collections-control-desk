@@ -35,6 +35,16 @@ callback "by tomorrow afternoon" and later said "I've updated that for you". Not
 
 `reply_check.py` looks for the first three mistakes, because a prompt can be forgotten.
 
+## v3 (23 December 2026)
+
+It has not been measured yet. The change is Arjun's decision about salary day, explained in `DECISIONS.md`.
+
+| Part | Why it is there |
+| --- | --- |
+| "Even if the day is far off" | v2 left the model to guess whether a late day was allowed. The tool decides |
+| "Ask once, kindly, and accept a no" | Asking for a sooner day is help. Asking again and again is pressure |
+| Mention a reminder only with "reminder_on" | Otherwise the agent may promise a call that nobody arranged |
+
 ## voice.md
 
 Added to the end of the instructions for voice calls only. Speech brings mistakes that text does not.

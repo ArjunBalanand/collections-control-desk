@@ -32,6 +32,7 @@ class Promise(Base):
     amount: Mapped[int]
     pay_by: Mapped[date]
     covers_up_to: Mapped[date]  # it is about the instalments due up to this day
+    remind_on: Mapped[date | None]  # call to remind them from this day. Empty means no reminder
     status: Mapped[str] = mapped_column(default="open")  # open, kept, broken or replaced
 
 
@@ -75,14 +76,22 @@ class CollectionsSystem:
     def set_attempt_result(self, attempt_id: int, result: str) -> None:
         self.session.get(Attempt, attempt_id).result = result
 
-    def save_promise(self, case_id: str, amount: int, pay_by: date, covers_up_to: date) -> Promise:
+    def save_promise(
+        self, case_id: str, amount: int, pay_by: date, covers_up_to: date, remind_on: date | None
+    ) -> Promise:
         """Save a promise. The same promise twice is kept once, and a new date replaces the old."""
         current = self.open_promise(case_id)
         if current and (current.amount, current.pay_by) == (amount, pay_by):
             return current
         if current:
             current.status = "replaced"
-        promise = Promise(case_id=case_id, amount=amount, pay_by=pay_by, covers_up_to=covers_up_to)
+        promise = Promise(
+            case_id=case_id,
+            amount=amount,
+            pay_by=pay_by,
+            covers_up_to=covers_up_to,
+            remind_on=remind_on,
+        )
         self.session.add(promise)
         self.session.flush()
         return promise

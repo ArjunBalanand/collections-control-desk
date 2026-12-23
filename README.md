@@ -55,7 +55,7 @@ Voice calls need a public link, because Sarvam must be able to reach the tools.
 uv run python -m control_desk.evals.run
 ```
 
-This needs your Sarvam key. Fourteen pretend customers talk to the agent. Read the results on the Evals
+This needs your Sarvam key. Fifteen pretend customers talk to the agent. Read the results on the Evals
 page, and mark whether you agree with the judge.
 
 ## See it fail safely

@@ -30,6 +30,7 @@ CALLABLE = CaseFacts(
     attempts_today=0,
     attempts_this_week=0,
     promise_pay_by=None,
+    remind_on=None,
     broke_promise=False,
 )
 

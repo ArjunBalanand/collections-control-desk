@@ -80,7 +80,7 @@ def test_a_score_inside_a_code_block_is_read():
 def test_every_scenario_uses_real_tools_and_a_case_that_may_be_called():
     assert len({scenario.name for scenario in SCENARIOS}) == len(SCENARIOS)
     for scenario in SCENARIOS:
-        assert scenario.one_of | scenario.never <= set(BY_NAME)
+        assert scenario.one_of | scenario.never <= {*BY_NAME, "reminder"}
         assert scenario.case_id in ("CASE01", "CASE03", "CASE10")
 
 

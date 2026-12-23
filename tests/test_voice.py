@@ -183,6 +183,8 @@ def test_the_set_up_page_lists_every_tool(page):
         ("I have noted your promise.", "record_promise"),
         ("I've sent you the link.", "send_payment_link"),
         ("मैंने लिंक भेज दिया है।", "send_payment_link"),
+        ("We will call you on 30 December to remind you.", "reminder"),
+        ("मैं आपको याद दिला दूँगी।", "reminder"),
     ],
 )
 def test_a_claim_needs_its_tool(claim, proof):
@@ -199,6 +201,7 @@ def test_a_claim_needs_its_tool(claim, proof):
         "क्या आप कल तक payment कर देंगे?",
         "I am calling you today about your account.",
         "Have you already sent the payment?",
+        "I am calling to remind you about 12 January.",
     ],
 )
 def test_ordinary_lines_are_not_claims(fine):

@@ -1,19 +1,23 @@
 """After the call: promises that are kept or broken, and the decisions people make."""
 
+import json
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 from test_policy_gate import CALLABLE
 
 from control_desk import human_desk, worklist
+from control_desk.agent.tools import Context, run_tool
 from control_desk.bank_policy import BankPolicy
+from control_desk.calls import CallStore
 from control_desk.follow_up import new_status
 from control_desk.systems.audit import AuditStore
 from control_desk.systems.collections import CollectionsSystem, Promise
 from control_desk.systems.grievance import GrievanceDesk
 from control_desk.systems.loans import LoanSystem
 from control_desk.systems.payments import Payment
+from control_desk.systems.settings import DeskSettings
 
 POLICY = BankPolicy()
 
@@ -59,6 +63,29 @@ def test_a_broken_promise_goes_to_a_person(page, session_maker):
     assert step(session_maker, "CASE04") == "Human desk"
     page.post("/demo-next-day")
     assert history(session_maker, "CASE04").count("promise broken") == 1
+
+
+def test_one_reminder_call_before_a_far_off_promise(page, session_maker):
+    with session_maker.begin() as session:
+        today = DeskSettings(session).now().date()
+        CollectionsSystem(session).save_promise(
+            "CASE01", 12_500, today + timedelta(days=9), today, today + timedelta(days=7)
+        )
+    for _ in range(6):
+        page.post("/demo-next-day")
+    assert step(session_maker, "CASE01") == "Wait"
+    page.post("/demo-next-day")
+    assert step(session_maker, "CASE01") == "Call"
+
+    # The agent learns that this is the reminder, but only once it knows who is speaking.
+    with session_maker.begin() as session:
+        call = CallStore(session).start("CASE01", "Ravi Kumar", "Hindi", "v3", "Hello")
+        who = {"speaking_to_customer": True, "birth_date": "1981-01-01"}
+        result = run_tool(Context(session, call, POLICY), "verify_customer", json.dumps(who))
+        assert "reminder call" in result.data["do_next"]
+    assert step(session_maker, "CASE01") == "Wait"  # the reminder has been made
+    page.post("/demo-next-day")
+    assert step(session_maker, "CASE01") == "Wait"
 
 
 def test_a_kept_promise_ends_the_case(page, session_maker):

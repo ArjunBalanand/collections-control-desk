@@ -165,6 +165,13 @@ def verify_customer(ctx: Context, inputs: VerifyInputs) -> Result:
     if due_date:
         details["due_date"] = due_date.isoformat()
         details["days_late"] = max((ctx.now.date() - due_date).days, 0)
+    # With a promise still open, the gate only allows a call that is the arranged reminder.
+    if promise := CollectionsSystem(ctx.session).open_promise(call.case_id):
+        details["promised_to_pay_by"] = promise.pay_by.isoformat()
+        details["do_next"] = (
+            "This is the reminder call. Remind them of the amount and the day they chose, and ask "
+            "if anything has changed. Do not ask them to pay sooner."
+        )
     return done("Identity confirmed. Loan details released to the agent", verified=True, **details)
 
 
@@ -270,13 +277,11 @@ def _payment_found(
 
 
 def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
-    today = ctx.now.date()
-    last_day = today + timedelta(days=ctx.policy.longest_promise_days)
-    if not today <= inputs.pay_by <= last_day:
-        return refuse(
-            f"The date must be from {today.isoformat()} to {last_day.isoformat()}",
-            "Ask for a date in that range. If the customer cannot, call open_ticket (hardship).",
-        )
+    """Save the day the customer will pay. A far-off day is allowed, but not without asking.
+
+    More than a week away: ask once for a sooner day, then accept it and arrange a reminder call.
+    So late that the loan would leave the early stage: a person decides.
+    """
     loan = ctx.loan()
     if ticket := GrievanceDesk(ctx.session).open_ticket(loan.id):
         return refuse(
@@ -286,14 +291,50 @@ def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
     amount = ctx.amount_due()
     if amount == 0:
         return refuse("Nothing is due", "Tell the customer that nothing is due.")
+
+    today, pay_by, policy = ctx.now.date(), inputs.pay_by, ctx.policy
+    if pay_by < today:
+        return refuse(f"{pay_by.isoformat()} has passed", "Ask again which day they mean.")
+
+    far_off = pay_by > today + timedelta(days=policy.ask_sooner_after_days)
+    if far_off and not _asked_for_sooner(ctx):
+        return refuse(
+            f"{pay_by:%d %b} is more than {policy.ask_sooner_after_days} days away",
+            "Say kindly that it is better to pay sooner, and ask once if an earlier day is "
+            "possible. If it is not, accept that and call record_promise again with their day.",
+        )
+    due_date = LoanSystem(ctx.session).oldest_unpaid_date(loan.id)
+    if pay_by > due_date + timedelta(days=policy.hand_over_after_days_late):
+        return refuse(
+            f"By {pay_by:%d %b} the loan would be over {policy.hand_over_after_days_late} days late",
+            "Do not agree to that day. Call hand_to_human, so that a person can decide.",
+        )
+
+    remind_on = pay_by - timedelta(days=policy.remind_days_before_promise) if far_off else None
     CollectionsSystem(ctx.session).save_promise(
-        ctx.call.case_id, amount, inputs.pay_by, covers_up_to(ctx.now, ctx.policy)
+        ctx.call.case_id, amount, pay_by, covers_up_to(ctx.now, policy), remind_on
     )
-    return done(
-        f"Promise saved: ₹{amount:,} by {inputs.pay_by:%d %b}",
-        amount=amount,
-        pay_by=inputs.pay_by.isoformat(),
-    )
+    summary = f"Promise saved: ₹{amount:,} by {pay_by:%d %b}"
+    data = {"amount": amount, "pay_by": pay_by.isoformat()}
+    if remind_on:
+        summary += f". Reminder call arranged for {remind_on:%d %b}"
+        data["reminder_on"] = remind_on.isoformat()
+        data["do_next"] = (
+            "Thank them. Say we will call around the reminder day to remind them and to check if "
+            "anything has changed. If they ask, the due date itself has not moved."
+        )
+    return done(summary, **data)
+
+
+def _asked_for_sooner(ctx: Context) -> bool:
+    """True if the agent has spoken since this tool first told it to ask for a sooner day.
+
+    Without this, the model could call the tool twice in a row and never ask the customer.
+    """
+    spoken = CallStore(ctx.session).lines_spoken(ctx.call)
+    if ctx.call.told_to_ask_sooner is None:
+        ctx.call.told_to_ask_sooner = spoken
+    return spoken > ctx.call.told_to_ask_sooner
 
 
 def send_payment_link(ctx: Context, inputs: NoInputs) -> Result:

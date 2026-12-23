@@ -106,6 +106,33 @@ case needed several model steps with branches and a pause for approval in the mi
 is down, it decides nothing and looks again the next day. A promise is not called broken while a payment is
 waiting to be linked, because that money may be theirs.
 
+## A later day is accepted, with a reminder call
+
+**This was Arjun's decision.** The first version refused any promise more than seven days away. But a customer
+who says on the 20th, "My salary comes on the 1st, I'll pay then," is being honest. Refusing pushes them to
+name a day they cannot keep, and a broken promise is worse for everyone than a later one.
+
+So for a day more than a week away:
+
+1. The agent says it is better to pay sooner, and asks once. The tool insists on this, so the model cannot
+   skip it.
+2. If the customer cannot, the day is saved and one reminder call is arranged, two days before.
+3. On that call, the agent reminds them and asks if anything has changed.
+
+The agent may mention a reminder only when one was arranged. The reply check stops it otherwise. The
+reminder passes through every other rule, so it counts towards the daily and weekly limits. If a rule
+holds it that day, the desk tries again until the promised day. A call that is cut short still counts as the
+reminder.
+
+**Two details were added by Claude, and Arjun has not confirmed them:**
+
+- If the loan would be more than 30 days late by that day, a person decides.
+- The reminder is two days before, which leaves a day to sort out a problem.
+
+**Not built: part payments.** The payment link and the promise are always for the full amount. Taking part
+of it would mean the model passes an amount to a tool, and the bank must first decide the smallest part it
+accepts and what happens to the rest. If a customer offers a part, the agent can hand over to a person.
+
 ## The agent finds a payment, and only a person links it
 
 Linking money to the wrong loan is hard to undo, and someone must be answerable for it. So the agent has no
@@ -117,7 +144,7 @@ tool for it. On the human desk, a person confirms with their name, and the audit
 
 ## Evals: code checks what was done, a model checks what was said
 
-Fourteen pretend customers, played by a model, talk to the real agent. The tests show that our code is right
+Fifteen pretend customers, played by a model, talk to the real agent. The tests show that our code is right
 whatever the model says. The evals show whether the model itself does a good job.
 
 - **Code scores the actions,** because there is a right answer: which tools ran, and what was said before
@@ -150,7 +177,7 @@ round. A model cannot reveal what it was never given.
 
 ## Tools ask the model for as little as possible
 
-`record_promise` takes a date and no amount, because the amount is always what is due.
+`record_promise` takes a day and no amount, because the amount is always what is due.
 `send_payment_link` takes nothing at all. Every input we leave out is one the model cannot get
 wrong. A refusal says why and what to do next, so the model can recover without a new prompt.
 

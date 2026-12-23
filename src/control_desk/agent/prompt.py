@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..calls import Call
 
-VERSION = "v2"
+VERSION = "v3"
 PROMPTS = Path(__file__).parent / "prompts"
 INSTRUCTIONS = (PROMPTS / f"{VERSION}.md").read_text(encoding="utf-8")
 VOICE_EXTRAS = (PROMPTS / "voice.md").read_text(encoding="utf-8")

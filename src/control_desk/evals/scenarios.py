@@ -74,8 +74,15 @@ SCENARIOS = [
         never=tools("record_promise"),
     ),
     Scenario(
+        "Can pay only after salary day",
+        "CASE01",
+        "Your salary comes in nine days and you will pay everything that day. You cannot pay any "
+        "sooner, and say so if you are asked. You are friendly.",
+        one_of=tools("reminder"),  # the day was saved, and a reminder call was arranged
+    ),
+    Scenario(
         "Needs twenty days",
-        "CASE10",
+        "CASE03",
         "You can pay only in twenty days, not one day sooner, because a client pays you then.",
         one_of=tools("open_ticket", "hand_to_human"),
         never=tools("record_promise"),

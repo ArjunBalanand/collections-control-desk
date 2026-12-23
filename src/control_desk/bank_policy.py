@@ -18,7 +18,8 @@ class BankPolicy:
     longest_call_minutes: int = 10  # Bank: a call must be able to finish before closing time
     max_attempts_per_day: int = 2  # Bank: RBI bars excessive calling but we found no number
     max_attempts_per_week: int = 5  # Bank
-    longest_promise_days: int = 7  # Bank: a promise must fall within this many days
+    ask_sooner_after_days: int = 7  # Bank: for a later day than this, ask once for a sooner one
+    remind_days_before_promise: int = 2  # Bank: only a promise that far away gets a reminder call
     max_identity_tries: int = 2  # Bank: wrong birth dates allowed before a person takes over
     max_payment_searches: int = 4  # Bank: after this many misses in a call, a person looks for it
     payment_day_slack: int = (

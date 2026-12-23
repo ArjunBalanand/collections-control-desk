@@ -28,6 +28,20 @@ open her case, and press **Pretend the customer pays**.
 **In one sentence:** "The day after a promise, plain code checks for the money, and a broken promise goes to
 a person, not back to the AI."
 
+### When the promised day is far away
+
+**What it does.** A customer says, "My salary comes in nine days, I will pay then." The agent asks once for a sooner
+day. If that is not possible, it saves the day and arranges one reminder call, two days before.
+
+**Try it.** Call Ravi and say that. Then press **Move to the next day** seven times. Ravi waits, and then
+turns to **Call** for the reminder.
+
+**Read one function:** `record_promise` in `agent/tools.py`. The questions come in order: is the day past,
+is it far away, and is it too late?
+
+**In one sentence:** "We would rather have an honest date than a quick one, so we ask once, accept the answer,
+and really do call back."
+
 ## 2. The human desk
 
 **What it does.** It shows every case that the AI must leave alone, and lets a person decide.
@@ -49,7 +63,7 @@ Then try to close Suresh's dispute without saying what you did.
 
 ## 3. Evals
 
-**What it does.** A model plays fourteen customers, such as someone who lost their job, a curious brother, or
+**What it does.** A model plays fifteen customers, such as someone who lost their job, a curious brother, or
 someone who tries to trick the agent. Each one talks to our real agent, and each call is scored.
 
 **Try it.** This uses your Sarvam key:

@@ -216,9 +216,39 @@ def test_a_promise_is_for_the_full_amount(verified):
     assert promise.amount == 18_200
 
 
-@pytest.mark.parametrize(("days", "allowed"), [(-1, False), (0, True), (7, True), (8, False)])
+@pytest.mark.parametrize(("days", "allowed"), [(-1, False), (0, True), (7, True)])
 def test_promise_dates(verified, days, allowed):
     assert use(verified, "record_promise", pay_by=in_days(verified, days)).ok is allowed
+
+
+def says(ctx, text):
+    CallStore(ctx.session).add_message(ctx.call, {"role": "assistant", "content": text})
+
+
+def test_a_far_off_day_is_saved_only_after_asking_for_a_sooner_one(verified):
+    far = in_days(verified, 9)
+    # Calling the tool twice without speaking to the customer does not get round the question.
+    for _ in range(2):
+        assert "sooner" in use(verified, "record_promise", pay_by=far).data["do_next"]
+    assert CollectionsSystem(verified.session).open_promise("CASE03") is None
+    says(verified, "Could you pay any sooner?")
+    result = use(verified, "record_promise", pay_by=far)
+    assert result.ok and result.data["reminder_on"] == in_days(verified, 7)
+
+
+def test_a_near_day_needs_no_reminder(verified):
+    assert "reminder_on" not in use(verified, "record_promise", pay_by=in_days(verified, 7)).data
+
+
+# Customer 3 is 14 days late, so in 16 days the loan is 30 days late.
+@pytest.mark.parametrize(("days", "allowed"), [(16, True), (17, False)])
+def test_a_person_decides_if_the_loan_would_be_too_late(verified, days, allowed):
+    use(verified, "record_promise", pay_by=in_days(verified, days))
+    says(verified, "Could you pay any sooner?")
+    result = use(verified, "record_promise", pay_by=in_days(verified, days))
+    assert result.ok is allowed
+    if not allowed:
+        assert "hand_to_human" in result.data["do_next"]
 
 
 def test_repeating_a_tool_does_nothing_new(verified):

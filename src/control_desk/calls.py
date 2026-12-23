@@ -50,6 +50,9 @@ class Call(Base):
     verified: Mapped[bool] = mapped_column(default=False)
     identity_tries: Mapped[int] = mapped_column(default=0)
     wrong_person: Mapped[bool] = mapped_column(default=False)
+    # How many lines the agent had spoken when the promise tool told it to ask for a sooner day.
+    # Empty means it was never told to.
+    told_to_ask_sooner: Mapped[int | None]
     # Why a person must take over. Empty means no person is needed.
     needs_person: Mapped[str | None]
     sarvam_id: Mapped[str | None]  # Sarvam's own reference for a voice call
@@ -152,6 +155,13 @@ class CallStore:
         query = select(Message.body).where(Message.call_id == call.id).order_by(Message.id)
         return list(self.session.scalars(query))
 
+    def lines_spoken(self, call: Call) -> int:
+        """How many times the agent has spoken. A request for a tool is not speech."""
+        return sum(
+            message["role"] == "assistant" and not message.get("tool_calls")
+            for message in self.messages(call)
+        )
+
     def add_step(
         self, call: Call, kind: str, name: str, ok: bool, summary: str,
         detail: dict | None = None, milliseconds: int = 0, rupees: float = 0,
@@ -184,8 +194,13 @@ class CallStore:
         return list(self.session.scalars(query))
 
     def tools_done(self, call: Call) -> set[str]:
-        """The tools that succeeded in this call. This is the proof of what was really done."""
-        return {step.name for step in self.steps(call) if step.kind == "tool" and step.ok}
+        """The tools that succeeded in this call. This is the proof of what was really done.
+
+        "reminder" is added when a promise also arranged a reminder call.
+        """
+        worked = [step for step in self.steps(call) if step.kind == "tool" and step.ok]
+        reminder = any("reminder_on" in step.detail["result"] for step in worked)
+        return {step.name for step in worked} | ({"reminder"} if reminder else set())
 
     def claim_turn(self, call: Call) -> bool:
         """Allow one reply at a time. A double click must not run the agent twice.

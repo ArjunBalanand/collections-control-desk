@@ -58,6 +58,15 @@ CLAIMS = [
         {"open_ticket", "check_payment", "hand_to_human"},
     ),
     (
+        "that we will remind them",
+        (
+            r"(?:\bwill\b|'ll\b)[^,]{0,40}\bremind"
+            r"|(?:याद दिला|रिमाइंडर|remind)[^।.?!]{0,40}"
+            r"(?:ेंगे|ेंगी|ेगा|ेगी|ूँगी|ूंगी|एँगे|एंगे|एगा|एगी|ऊँगी|ऊंगी)"
+        ),
+        {"reminder"},
+    ),
+    (
         "that something was recorded or arranged",
         (
             r"(?:\b(?:have|has been|have been|just)|'ve)(?: just| already)? "

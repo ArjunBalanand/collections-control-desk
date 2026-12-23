@@ -165,16 +165,20 @@ def _no_broken_promise(facts: CaseFacts) -> Check:
     return Check("No broken promise", passed, reason, "Bank policy", NextStep.HUMAN)
 
 
-# Rule 10. If they said Friday, do not chase them on Wednesday.
+# Rule 10. If they said Friday, do not chase them on Wednesday. The one exception is a reminder
+# call that was arranged with them.
 def _no_open_promise(facts: CaseFacts) -> Check:
-    # "<" and not "<=": the customer has until the end of the promised day.
-    passed = facts.promise_pay_by is None or facts.promise_pay_by < facts.now.date()
-    if facts.promise_pay_by is None:
-        reason = "No open promise"
-    elif passed:
-        reason = f"The promise for {facts.promise_pay_by:%d %b} has passed"
+    today, pay_by, remind_on = facts.now.date(), facts.promise_pay_by, facts.remind_on
+    if pay_by is None:
+        passed, reason = True, "No open promise"
+    elif pay_by < today:  # not "<=": the customer has until the end of the promised day
+        passed, reason = True, f"The promise for {pay_by:%d %b} has passed"
+    elif remind_on and remind_on <= today < pay_by:
+        passed, reason = True, f"A reminder is due before the promise for {pay_by:%d %b}"
     else:
-        reason = f"The customer promised to pay by {facts.promise_pay_by:%d %b}"
+        passed, reason = False, f"The customer promised to pay by {pay_by:%d %b}"
+        if remind_on and today < remind_on:
+            reason += f". Reminder call on {remind_on:%d %b}"
     return Check("No open promise", passed, reason, "Bank policy", NextStep.WAIT)
 
 

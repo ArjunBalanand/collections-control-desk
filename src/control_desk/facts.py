@@ -40,6 +40,7 @@ class CaseFacts:
     attempts_today: int
     attempts_this_week: int
     promise_pay_by: date | None
+    remind_on: date | None  # None means no reminder call is waiting to be made
     broke_promise: bool
 
 
@@ -94,6 +95,12 @@ def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
     # Collect what staff are already doing for this customer.
     ticket = GrievanceDesk(session).open_ticket(loan.id)
     promise = collections.open_promise(case_id)
+    # One reminder per promise. Any call since that day was the reminder, even if it was cut short.
+    remind_on = promise.remind_on if promise else None
+    if remind_on and collections.attempts_between(
+        case_id, datetime.combine(remind_on, time.min), now
+    ):
+        remind_on = None
 
     # Fill in the sheet. From here on, no code needs to look at a bank system to judge the case.
     return CaseFacts(
@@ -120,6 +127,7 @@ def gather(session: Session, case_id: str, policy: BankPolicy) -> CaseFacts:
             case_id, start_of_today - timedelta(days=6), now
         ),
         promise_pay_by=promise.pay_by if promise else None,
+        remind_on=remind_on,
         broke_promise=collections.has_broken_promise(case_id, today),
     )
 

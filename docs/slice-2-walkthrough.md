@@ -35,9 +35,9 @@ Keep the [code tour](code-tour.md) open.
 
 ## 4. Make one change yourself (10 minutes)
 
-The bank wants to accept promises up to 10 days ahead, not 7.
+The bank wants the agent to ask for a sooner day only when a promise is more than 10 days away, not 7.
 
-1. Change `longest_promise_days` in `bank_policy.py`.
+1. Change `ask_sooner_after_days` in `bank_policy.py`.
 2. Run `uv run pytest`. One test fails. Read its name and its values.
 3. Decide what the test should say now. Then change the number back to 7.
 
