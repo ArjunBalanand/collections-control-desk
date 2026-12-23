@@ -50,7 +50,8 @@ def page(request: Request, name: str, session: Session, **values):
         "can_fail": CAN_FAIL,
         "has_key": bool(os.getenv("SARVAM_API_KEY")),
     }
-    return templates.TemplateResponse(request, name, values)
+    # no-store: the browser must not show a saved copy, because the decision may have changed.
+    return templates.TemplateResponse(request, name, values, headers={"Cache-Control": "no-store"})
 
 
 def find_call(session: Session, call_id: str) -> Call:

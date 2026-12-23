@@ -73,7 +73,7 @@ def fill(session: Session) -> None:
         )
     )
     # Case 3 also paid, but from a relative's phone. The desk cannot see that before the call.
-    # The agent finds it when the customer gives the reference.
+    # The agent finds it when the customer gives the amount and the day.
     session.add(
         Payment(
             id="UPI-7752",
@@ -83,6 +83,14 @@ def fill(session: Session) -> None:
             received_at=yesterday,
         )
     )
+    # Case 1 also paid from someone else's phone, but two payments of that amount came on that day.
+    # The amount and the day do not settle it, so the agent has to ask for the last four digits.
+    for reference, payer in (("UPI-8810", "+910000000097"), ("UPI-8826", "+910000000098")):
+        session.add(
+            Payment(
+                id=reference, payer_phone=payer, amount=12_500, method="UPI", received_at=yesterday
+            )
+        )
     # Case 4 promised to pay in two days.
     session.add(Promise(case_id="CASE04", amount=3_999, pay_by=today + timedelta(days=2)))
     # Case 5 disputes a charge.

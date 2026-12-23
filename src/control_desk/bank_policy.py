@@ -20,5 +20,9 @@ class BankPolicy:
     max_attempts_per_week: int = 5  # Bank
     longest_promise_days: int = 7  # Bank: a promise must fall within this many days
     max_identity_tries: int = 2  # Bank: wrong birth dates allowed before a person takes over
+    max_payment_searches: int = 4  # Bank: after this many misses in a call, a person looks for it
+    payment_day_slack: int = (
+        1  # Bank: people misremember the day, and some payments land a day late
+    )
     remind_days_before_due: int = 3  # Bank
     hand_over_after_days_late: int = 30  # Bank: older cases go to a specialist team

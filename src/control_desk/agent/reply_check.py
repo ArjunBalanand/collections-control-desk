@@ -17,6 +17,12 @@ AMOUNT = re.compile(
     r"(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)|(\d[\d,]*)\s*(?:rupees|रुपये|रुपए|रुपया)", re.IGNORECASE
 )
 NUMBER = re.compile(r"\d[\d,]*")
+# Offering a live transfer is wrong even as a question, because the desk cannot do it.
+OFFERS_TRANSFER = re.compile(
+    r"\b(?:connect|transfer) (?:you|your call|this call)\b|\bput you (?:through|on)\b"
+    r"|बात[^।.?!]{0,50}(?:करवा|करा) |(?:connect|transfer|कनेक्ट|ट्रांसफर) कर",
+    re.IGNORECASE,
+)
 SENTENCE = re.compile(r"[^.?!।]+[.?!।]?")
 
 # Things the agent may say only if a tool did them. Each row has the claim, the words that make it,
@@ -90,6 +96,9 @@ def find_problem(reply: str, history: list[dict], tools_done: set[str]) -> str |
     for first, second in AMOUNT.findall(reply):
         if _number(first or second) not in known:
             return f"It states ₹{first or second}, which no tool returned"
+
+    if OFFERS_TRANSFER.search(reply):
+        return "It offers to connect the customer to someone now, which the desk cannot do"
 
     # A question such as "Shall I tell you once I have sent the link?" claims nothing, so skip it.
     statements = [part for part in SENTENCE.findall(reply) if not part.endswith("?")]

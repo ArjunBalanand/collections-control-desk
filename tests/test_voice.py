@@ -205,6 +205,19 @@ def test_ordinary_lines_are_not_claims(fine):
     assert find_problem(fine, [], set()) is None
 
 
+@pytest.mark.parametrize(
+    "offer",
+    [
+        "Since the reference is not matching, I can connect you with a bank officer.",
+        "This needs a bank officer to look into it. Shall I connect you with one?",
+        "मैं आपकी बात बैंक के किसी अधिकारी से करवा सकती हूँ। क्या आप चाहेंगे?",
+    ],
+)
+def test_offering_a_live_transfer_is_stopped(offer):
+    """All three are real replies from Sarvam's model with prompt v1."""
+    assert "cannot do" in find_problem(offer, [], {"hand_to_human"})
+
+
 # Sign-in
 
 

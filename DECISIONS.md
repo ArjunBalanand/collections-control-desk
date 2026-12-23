@@ -127,6 +127,26 @@ wrong. A refusal says why and what to do next, so the model can recover without 
 
 There is no tool for a discount, a waiver or a new due date.
 
+## Finding a payment without its reference
+
+The first version asked for the payment reference. In a trial call it was clear that nobody has that
+to hand, and "UPI 7752" failed because the bank stores "UPI-7752". The tool now searches in the order that is
+easiest for the customer:
+
+1. **Their own phone number.** No question is needed.
+2. **The amount and the day.** People remember these. The day may be one out.
+3. **The last four digits of the reference,** only if the first two do not settle it.
+
+If it is still unclear, a person takes over.
+
+- **The desk never links the money.** It asks staff to confirm, and calls stop while they check. A
+  wrong match would only pause calls for a while. It would not move money to the wrong loan.
+- **"No payment fits" and "several fit" sound the same to the customer.** Saying "several" would reveal
+  that a stranger paid that amount that day.
+- **Four misses end the search,** so nobody can keep guessing.
+
+Later, the customer could send a screenshot of the payment.
+
 ## A person takes over after one broken promise
 
 A study of a large lender compared AI callers with people. The figures are shares of the overdue

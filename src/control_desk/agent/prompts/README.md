@@ -21,7 +21,7 @@ The first version. It has not been measured yet.
 
 ## v2 (23 December 2026)
 
-Two lines added under "Using tools". It has not been measured yet.
+It has not been measured yet. The changes come from two real conversations.
 
 In our first test of Sarvam Voice Agents, with a short prompt and no tools, the agent promised a
 callback "by tomorrow afternoon" and later said "I've updated that for you". Nothing had happened.
@@ -30,8 +30,10 @@ callback "by tomorrow afternoon" and later said "I've updated that for you". Not
 | --- | --- |
 | "If no tool did it, never say you have noted, updated, raised or arranged it" | v1 covered things a tool can do. The agent also claimed things that no tool does |
 | "Never say when a colleague will call" | No tool returns a time, so any time is made up |
+| "You cannot connect or transfer a call" | With v1, the real model said "I can connect you with a bank officer". The desk can only ask a person to call later |
+| "Never ask for a payment reference first" | With v1, it asked for the one thing that people do not have on a call. The search now starts with what they remember |
 
-`reply_check.py` looks for the same two mistakes, because a prompt can be forgotten.
+`reply_check.py` looks for the first three mistakes, because a prompt can be forgotten.
 
 ## voice.md
 

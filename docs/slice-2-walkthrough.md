@@ -13,8 +13,8 @@ Pull the latest code, add your Sarvam key to `.env`, and follow "Run it" in the 
 Open **Imran Shaikh** and press **Start the call**. The conversation is on the left. On the right is
 everything the agent did. Try these, and press **Start the demo again** on the worklist between them.
 
-1. **Already paid.** Give the date of birth shown on the page, say you have paid, then give the
-   reference UPI-7752. Go back to his case. Why can he not be called again?
+1. **Already paid.** Give the date of birth shown on the page, say you have paid, then say
+   you paid the full amount yesterday. Go back to his case. Why can he not be called again?
 2. **Someone else answers.** Say you are his brother and ask how much is due. Look at the panel. What
    was the agent told?
 3. **Lost job.** Verify, then say you lost your job. What does the agent stop doing?

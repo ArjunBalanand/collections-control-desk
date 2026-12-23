@@ -26,7 +26,7 @@ from ..systems.crm import Crm
 from ..systems.grievance import GrievanceDesk
 from ..systems.loans import Loan, LoanSystem
 from ..systems.outage import SystemDown
-from ..systems.payments import PaymentsHub
+from ..systems.payments import Payment, PaymentsHub, plain
 from ..systems.settings import DeskSettings
 
 
@@ -93,8 +93,16 @@ class VerifyInputs(Inputs):
 
 
 class CheckPaymentInputs(Inputs):
+    amount: int | None = Field(
+        default=None, gt=0, description="Rupees the customer says they paid. Leave out if not said"
+    )
+    paid_on: date | None = Field(
+        default=None, description="The day they say they paid, as YYYY-MM-DD. Leave out if not said"
+    )
     reference: str | None = Field(
-        default=None, max_length=40, description="Payment reference, if the customer has it"
+        default=None,
+        max_length=40,
+        description="Last four digits of the payment reference, or all of it. Leave out if not said",
     )
 
 
@@ -160,42 +168,100 @@ def verify_customer(ctx: Context, inputs: VerifyInputs) -> Result:
 
 
 def check_payment(ctx: Context, inputs: CheckPaymentInputs) -> Result:
+    """Look for money that has arrived but is not linked to the loan.
+
+    It starts with what the customer need not tell us, and asks for one more thing at a time:
+    their phone number, then the amount and day, then the last four digits of the reference.
+    """
     loan = ctx.loan()
     due = ctx.amount_due()
     if due == 0:
         return done("The loan system shows nothing due", nothing_due=True)
 
+    # Without a limit, someone could keep guessing until a stranger's payment happened to fit.
+    steps = CallStore(ctx.session).steps(ctx.call)
+    misses = sum(step.name == "check_payment" and not step.ok for step in steps)
+    if misses >= ctx.policy.max_payment_searches:
+        return refuse("Too many searches in this call", "Do not search again. Call hand_to_human.")
+
     hub = PaymentsHub(ctx.session)
-    customer = Crm(ctx.session).get(loan.customer_id)
+    today = ctx.now.date()
     due_date = LoanSystem(ctx.session).oldest_unpaid_date(loan.id)
-    since = datetime.combine(due_date - timedelta(days=7), time.min)
-    found = {payment.id: payment for payment in hub.unmatched_from(customer.phone, since)}
-    if inputs.reference:
-        payment = hub.find(inputs.reference)
-        # A relative may have paid from another phone, so a reference is accepted from anyone.
-        # The amount must be the amount due, or a guessed reference could reveal other people's
-        # payments. A payment that belongs to another loan is reported as not found.
-        if payment and payment.loan_id is None and payment.amount == due:
-            found[payment.id] = payment
+    first_day = due_date - timedelta(days=7)
 
-    if not found:
+    # 1. Their own phone number. This is the strongest sign, and needs no question at all.
+    customer = Crm(ctx.session).get(loan.customer_id)
+    own = hub.unmatched_from(customer.phone, datetime.combine(first_day, time.min))
+    if own:
+        return _payment_found(ctx, own, due, "their phone number", sure=True)
+
+    # 2. Someone else may have paid for them. Search on what the customer remembers.
+    has_amount_and_day = inputs.amount is not None and inputs.paid_on is not None
+    if not has_amount_and_day and inputs.reference is None:
         return refuse(
-            "No unmatched payment was found",
-            "Ask for the payment reference if you do not have it. If you do, call hand_to_human.",
+            "No payment from their own number was found",
+            "Ask how much they paid and on which day, then call check_payment again with both. "
+            "Do not ask for a reference yet.",
         )
+    if inputs.paid_on and inputs.paid_on > today:
+        return refuse("That day has not come yet", "Ask again on which day they paid.")
+    if inputs.reference is not None and len(plain(inputs.reference)) < 4:
+        return refuse("The reference is too short", "Ask for the last four digits.")
 
-    total = sum(payment.amount for payment in found.values())
-    summary = f"₹{total:,} received but not matched to loan {loan.id}: {', '.join(found)}"
+    last_day = today
+    if inputs.paid_on:
+        slack = timedelta(days=ctx.policy.payment_day_slack)
+        first_day, last_day = inputs.paid_on - slack, inputs.paid_on + slack
+    fitting = hub.unmatched_fitting(inputs.amount or due, first_day, last_day, inputs.reference)
+    if len(fitting) == 1:
+        clue = "the reference" if inputs.reference else "the amount and day"
+        return _payment_found(ctx, fitting, due, clue, sure=False)
+
+    # 3. None fit, or several do. The model hears the same thing both times, because "several"
+    # would tell the customer something about other people's payments.
+    if inputs.reference is None:
+        return refuse(
+            "Those details do not point to one payment",
+            "Repeat the amount and the day back to them. If both are right, ask for the last four "
+            "digits of the reference, which their payment app shows. If they do not have it, call "
+            "hand_to_human.",
+        )
+    return refuse(
+        "Those details do not point to one payment",
+        "Repeat the digits back to them. If they are right, call hand_to_human, so that a person "
+        "can look for it.",
+    )
+
+
+def _payment_found(
+    ctx: Context, payments: list[Payment], due: int, clue: str, sure: bool
+) -> Result:
+    """Ask staff to link the money, which also stops calls. The desk never links it by itself."""
+    loan = ctx.loan()
+    total = sum(payment.amount for payment in payments)
+    # Staff see the reference and how we found it. The model is given neither.
+    summary = (
+        f"₹{total:,} received but not matched to loan {loan.id}: "
+        f"{', '.join(payment.id for payment in payments)}. Found by {clue}"
+    )
     try:
-        GrievanceDesk(ctx.session).raise_ticket(loan.id, "payment match", summary, ctx.now)
+        # The ticket is saved in the same moment as this result, so a dropped call cannot lose it.
+        ticket = GrievanceDesk(ctx.session).raise_ticket(loan.id, "payment match", summary, ctx.now)
+        action = f"Ticket {ticket.id} opened, and further calls are stopped"
     except SystemDown:
         # The money was found, so the calls must stop even if the ticket cannot be raised.
         ctx.call.needs_person = summary
+        action = "No ticket could be opened, so a person will follow up. Further calls are stopped"
+    say = (
+        "Say the payment has arrived and we will link it to the loan."
+        if sure
+        else "Say we found a payment that fits, and our team will confirm it is theirs and link it."
+    )
     return done(
-        summary,
+        f"{summary}. {action}",
         amount_found=total,
         covers_amount_due=total >= due,
-        do_next="Apologise. Say the payment has arrived and we will link it to the loan. "
+        do_next=f"Apologise. {say} We will not call about it while they check. "
         "Do not ask for money.",
     )
 
@@ -300,8 +366,8 @@ TOOLS = [
     Tool(
         check_payment,
         CheckPaymentInputs,
-        "Use when the customer says they have already paid. Looks for the money and, if it is "
-        "found, asks staff to link it to the loan and stops further calls.",
+        "Use as soon as the customer says they have already paid, even with no details. Looks for "
+        "the money and, if it is found, asks staff to link it to the loan and stops further calls.",
     ),
     Tool(
         record_promise,

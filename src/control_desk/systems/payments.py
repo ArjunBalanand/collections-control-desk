@@ -3,7 +3,7 @@
 A payment with no loan_id is unmatched. The money arrived, but nobody has linked it to a loan yet.
 """
 
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -35,6 +35,11 @@ class PaymentLink(Base):
     status: Mapped[str] = mapped_column(default="live")  # live, paid or cancelled
 
 
+def plain(reference: str) -> str:
+    """Only letters and digits, in capitals, so "upi 7752" and "UPI-7752" are the same."""
+    return "".join(letter for letter in reference if letter.isalnum()).upper()
+
+
 # The adapter for this system.
 class PaymentsHub:
     def __init__(self, session: Session):
@@ -49,9 +54,24 @@ class PaymentsHub:
         )
         return list(self.session.scalars(query.order_by(Payment.received_at)))
 
-    def find(self, reference: str) -> Payment | None:
-        """Look up one payment by its reference, ignoring spaces and small letters."""
-        return self.session.get(Payment, "".join(reference.split()).upper())
+    def unmatched_fitting(
+        self, amount: int, first_day: date, last_day: date, reference: str | None = None
+    ) -> list[Payment]:
+        """Unmatched payments of this exact amount in these days, from any phone.
+
+        The reference may be only its last few digits. These may be other people's payments, so
+        whoever calls this must not tell a customer what is in the list.
+        """
+        query = select(Payment).where(
+            Payment.loan_id.is_(None),
+            Payment.amount == amount,
+            Payment.received_at >= datetime.combine(first_day, time.min),
+            Payment.received_at < datetime.combine(last_day + timedelta(days=1), time.min),
+        )
+        payments = self.session.scalars(query.order_by(Payment.received_at))
+        if reference is None:
+            return list(payments)
+        return [payment for payment in payments if plain(payment.id).endswith(plain(reference))]
 
     def live_link(self, loan_id: str, amount: int, at: datetime) -> PaymentLink:
         """Return the live link for this amount, or make one. Asking twice never makes two."""

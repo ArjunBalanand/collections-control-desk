@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import func, select
 
-from control_desk.agent.tools import Context, run_tool
+from control_desk.agent.tools import Context, run_and_record, run_tool
 from control_desk.bank_policy import BankPolicy
 from control_desk.calls import CallStore
 from control_desk.systems.collections import CollectionsSystem, Promise
@@ -95,21 +95,98 @@ def test_nothing_about_the_loan_works_before_verification(ctx, tool, inputs):
 # "I already paid"
 
 
-def test_a_payment_from_another_phone_is_found_by_its_reference(verified):
-    assert not use(verified, "check_payment").ok
-    result = use(verified, "check_payment", reference="upi-7752 ")
+def fits_someone_else(ctx, reference="UPI-9999"):
+    """Add a stranger's payment of the same amount on the same day."""
+    mine = ctx.session.get(Payment, "UPI-7752")
+    ctx.session.add(
+        Payment(
+            id=reference,
+            payer_phone="+910000000055",
+            amount=mine.amount,
+            method="UPI",
+            received_at=mine.received_at,
+        )
+    )
+    ctx.session.flush()
+
+
+def ticket_kind(ctx):
+    ticket = GrievanceDesk(ctx.session).open_ticket(ctx.loan().id)
+    return ticket.kind if ticket else None
+
+
+def test_a_payment_from_their_own_phone_needs_no_questions(verified):
+    verified.session.get(Payment, "UPI-7752").payer_phone = "+910000000003"
+    assert use(verified, "check_payment").ok
+    assert ticket_kind(verified) == "payment match"
+
+
+def test_the_amount_and_day_are_enough(verified):
+    first = use(verified, "check_payment")
+    assert not first.ok and "how much" in first.data["do_next"]
+    result = use(verified, "check_payment", amount=18_200, paid_on=in_days(verified, -1))
     assert result.ok and result.data["covers_amount_due"]
-    assert GrievanceDesk(verified.session).open_ticket("LN03").kind == "payment match"
+    assert ticket_kind(verified) == "payment match"
+    # Found by its details and not by their phone, so nothing is promised until staff confirm.
+    assert "confirm" in result.data["do_next"]
 
 
-def test_a_guessed_reference_reveals_nothing(verified):
+# The payment arrived yesterday. One day out is a slip of memory, and two is a different payment.
+@pytest.mark.parametrize(("day", "found"), [(-3, False), (-2, True), (-1, True), (0, True)])
+def test_the_day_may_be_one_out(verified, day, found):
+    result = use(verified, "check_payment", amount=18_200, paid_on=in_days(verified, day))
+    assert result.ok is found
+
+
+def test_the_last_four_digits_settle_it_when_two_payments_fit(verified):
+    fits_someone_else(verified)
+    details = {"amount": 18_200, "paid_on": in_days(verified, -1)}
+    result = use(verified, "check_payment", **details)
+    assert not result.ok and "last four digits" in result.data["do_next"]
+    assert ticket_kind(verified) is None
+    assert use(verified, "check_payment", **details, reference="7752").ok
+
+
+@pytest.mark.parametrize("said", ["UPI-7752", "UPI 7752", "upi7752", " 7752 ", "77 52"])
+def test_a_reference_may_be_said_in_any_way(verified, said):
+    assert use(verified, "check_payment", reference=said).ok
+
+
+def test_none_and_several_sound_the_same(verified):
+    """Otherwise the answer would reveal that a stranger paid that amount on that day."""
+    none = use(verified, "check_payment", amount=777, paid_on=in_days(verified, -1))
+    fits_someone_else(verified)
+    several = use(verified, "check_payment", amount=18_200, paid_on=in_days(verified, -1))
+    assert none.as_json() == several.as_json()
+
+
+def test_the_model_never_gets_a_reference_or_a_payer(verified):
+    result = use(verified, "check_payment", amount=18_200, paid_on=in_days(verified, -1))
+    assert "7752" not in result.as_json() and "+91" not in result.as_json()
+    assert "UPI-7752" in result.summary  # staff need it to confirm the match
+
+
+@pytest.mark.parametrize("guess", ["UPI-7741", "7741", "52", "-"])
+def test_a_guessed_or_short_reference_reveals_nothing(verified, guess):
     # UPI-7741 is a real payment, but it is another customer's and for a different amount.
-    assert not use(verified, "check_payment", reference="UPI-7741").ok
+    assert not use(verified, "check_payment", reference=guess).ok
 
 
 def test_a_payment_already_used_for_another_loan_is_not_offered(verified):
     verified.session.get(Payment, "UPI-7752").loan_id = "LN01"
     assert not use(verified, "check_payment", reference="UPI-7752").ok
+
+
+def test_a_day_in_the_future_is_questioned(verified):
+    result = use(verified, "check_payment", amount=18_200, paid_on=in_days(verified, 1))
+    assert "not come yet" in result.data["reason"]
+
+
+def test_searching_again_and_again_is_cut_off(verified):
+    for guess in ("1111", "2222", "3333", "4444"):
+        run_and_record(verified, "check_payment", {"reference": guess})
+    result = use(verified, "check_payment", reference="7752")
+    assert not result.ok and "hand_to_human" in result.data["do_next"]
 
 
 def test_a_found_payment_still_stops_calls_when_the_ticket_cannot_be_raised(verified, monkeypatch):

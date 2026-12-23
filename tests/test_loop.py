@@ -6,10 +6,13 @@ import httpx
 import pytest
 from conftest import says, uses
 
+from control_desk import worklist
 from control_desk.agent import model as model_file
 from control_desk.agent.model import ModelError, SarvamModel
 from control_desk.agent.reply_check import find_problem
+from control_desk.bank_policy import BankPolicy
 from control_desk.calls import Call, CallStore
+from control_desk.systems.settings import IST
 
 
 @pytest.fixture
@@ -31,14 +34,19 @@ VERIFY = uses("verify_customer", speaking_to_customer=True, birth_date="1983-03-
 
 
 def test_already_paid_from_start_to_finish(page, model, session_maker, call_address):
+    yesterday = str(datetime.now(IST).date() - timedelta(days=1))
     model.will(
         VERIFY,
         says("Thank you. ₹18,200 is due. How would you like to handle it?"),
-        uses("check_payment", reference="UPI-7752"),
+        uses("check_payment"),
+        says("I am sorry about that. How much did you pay, and on which day?"),
+        uses("check_payment", amount=18200, paid_on=yesterday),
         says("Sorry about that. Your ₹18,200 has arrived and we will link it to your loan."),
     )
     page.post(f"{call_address}/say", data={"text": "Yes, 3 March 1983"})
-    shown = page.post(f"{call_address}/say", data={"text": "I paid, UPI-7752"}).text
+    shown = page.post(f"{call_address}/say", data={"text": "I have paid"}).text
+    assert "on which day?" in shown
+    shown = page.post(f"{call_address}/say", data={"text": "18,200, yesterday"}).text
     assert "Your ₹18,200 has arrived" in shown
     page.post(f"{call_address}/end")
 
@@ -47,6 +55,28 @@ def test_already_paid_from_start_to_finish(page, model, session_maker, call_addr
     # The desk will not call again until someone has matched the payment.
     case = page.get("/cases/CASE03").text
     assert "Match payment" in case and "Start the call" not in case
+
+
+def test_a_found_payment_stops_calls_at_once(page, model, session_maker, call_address):
+    """It is part of the tool, so it needs no further step by the model and no end of call."""
+    yesterday = str(datetime.now(IST).date() - timedelta(days=1))
+    model.will(
+        VERIFY,
+        uses("check_payment", amount=18200, paid_on=yesterday),
+        ModelError("the model stopped working straight after the tool"),
+    )
+    page.post(f"{call_address}/say", data={"text": "I have paid"})
+    assert read(session_maker, call_address)[0].status == "active"
+    with session_maker() as session:
+        row = worklist.judge(session, "CASE03", BankPolicy())
+    assert "opened, and further calls are stopped" in page.get(call_address).text
+    failed = {check.rule for check in row.decision.checks if not check.passed}
+    assert "No open ticket" in failed and not row.decision.may_call
+
+
+def test_pages_are_never_shown_from_a_saved_copy(page):
+    for address in ("/", "/cases/CASE03"):
+        assert page.get(address).headers["Cache-Control"] == "no-store"
 
 
 def test_the_model_sees_no_loan_facts_before_verification(page, model, call_address):

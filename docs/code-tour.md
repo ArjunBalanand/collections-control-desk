@@ -139,6 +139,8 @@ becomes one `ModelError`, so the rest of the code has one thing to handle.
 - The classes ending in `Inputs` say what each tool accepts. Anything else is refused.
 - Each function does one job and returns a `Result`, made with `done` or `refuse`.
 - `TOOLS` lists each tool with the description that the model reads.
+- `check_payment` looks in three stages: their phone number, then the amount and day, then the last
+  four digits of the reference. It asks for the next thing only when it needs it.
 - `run_tool` is the only way to run one. It checks the name, the inputs and the identity first.
 - `run_and_record` runs a tool and saves the step. Both the text and the voice agent use it.
 
@@ -149,11 +151,11 @@ wrong, or `None`. `CLAIMS` lists things the agent may say only when a certain to
 
 ### Follow one message through the loop
 
-The customer, Imran, says "I already paid, the reference is UPI-7752".
+The customer, Imran, says "I paid the full amount yesterday".
 
 1. `answer` saves his message, and checks the kill switch and the time.
 2. `_run` puts together the instructions and the whole history, and `_ask` sends them to the model.
-3. The model does not write a reply. It asks for `check_payment` with that reference.
+3. The model does not write a reply. It asks for `check_payment` with the amount and the day.
 4. `_run_tools` saves the request, runs the tool, and saves the result as a new message.
 5. The loop goes round. The model now sees the result, and writes a reply.
 6. `find_problem` checks the reply. The amount came from the tool, so it passes.
@@ -177,7 +179,7 @@ the five messages between the browser, the desk and Sarvam.
 - `ended` closes the call when Sarvam says it is over, even if the browser was closed.
 - `show_setup` lists what to enter in Voice Agents, made from the same tools and prompt.
 
-**`static/call.js`** runs the call page in the browser. `startText` and `startVoice` are its two halves.
+**`static/fresh.js`** loads the worklist or a case again when you come back to it. **`static/call.js`** runs the call page in the browser. `startText` and `startVoice` are its two halves.
 It is JavaScript, because browsers do not run Python. **`static/sarvam-voice.js`** is Sarvam's own code
 for sound. We did not write it and you do not need to read it.
 
