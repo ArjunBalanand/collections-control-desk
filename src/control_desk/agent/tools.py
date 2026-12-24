@@ -62,17 +62,28 @@ class Result:
     data: dict
 
     def for_model(self) -> dict:
-        return {"ok": self.ok, **self.data}
+        """What the model reads: "ok" first, then every box in data."""
+        message = {"ok": self.ok}
+        for key, value in self.data.items():
+            message[key] = value
+        return message
 
     def as_json(self) -> str:
+        # JSON is the text format the model reads. ensure_ascii=False keeps ₹ and Hindi readable.
         return json.dumps(self.for_model(), ensure_ascii=False)
 
 
 def done(summary: str, **data) -> Result:
+    """A tool succeeded.
+
+    **data collects any named values passed in, for example done("...", verified=True) gives
+    data = {"verified": True}. Those values go back to the model.
+    """
     return Result(True, summary, data)
 
 
 def refuse(reason: str, do_next: str) -> Result:
+    """A tool said no. It always says why, and what the model should do next."""
     return Result(False, reason, {"reason": reason, "do_next": do_next})
 
 
@@ -166,7 +177,8 @@ def verify_customer(ctx: Context, inputs: VerifyInputs) -> Result:
         details["due_date"] = due_date.isoformat()
         details["days_late"] = max((ctx.now.date() - due_date).days, 0)
     # With a promise still open, the gate only allows a call that is the arranged reminder.
-    if promise := CollectionsSystem(ctx.session).open_promise(call.case_id):
+    promise = CollectionsSystem(ctx.session).open_promise(call.case_id)
+    if promise is not None:
         details["promised_to_pay_by"] = promise.pay_by.isoformat()
         details["do_next"] = (
             "This is the reminder call. Remind them of the amount and the day they chose, and ask "
@@ -187,8 +199,11 @@ def check_payment(ctx: Context, inputs: CheckPaymentInputs) -> Result:
         return done("The loan system shows nothing due", nothing_due=True)
 
     # Without a limit, someone could keep guessing until a stranger's payment happened to fit.
-    steps = CallStore(ctx.session).steps(ctx.call)
-    misses = sum(step.name == "check_payment" and not step.ok for step in steps)
+    # Count the failed payment searches so far in this call.
+    misses = 0
+    for step in CallStore(ctx.session).steps(ctx.call):
+        if step.name == "check_payment" and not step.ok:
+            misses = misses + 1
     if misses >= ctx.policy.max_payment_searches:
         return refuse("Too many searches in this call", "Do not search again. Call hand_to_human.")
 
@@ -216,13 +231,27 @@ def check_payment(ctx: Context, inputs: CheckPaymentInputs) -> Result:
     if inputs.reference is not None and len(plain(inputs.reference)) < 4:
         return refuse("The reference is too short", "Ask for the last four digits.")
 
+    # Which days to search. Without a day, from a week before the due date until today.
+    # With a day, that day and one day either side (payment_day_slack).
     last_day = today
     if inputs.paid_on:
         slack = timedelta(days=ctx.policy.payment_day_slack)
-        first_day, last_day = inputs.paid_on - slack, inputs.paid_on + slack
-    fitting = hub.unmatched_fitting(inputs.amount or due, first_day, last_day, inputs.reference)
+        first_day = inputs.paid_on - slack
+        last_day = inputs.paid_on + slack
+
+    # Which amount to search for. Without an amount, the amount due.
+    if inputs.amount is not None:
+        amount = inputs.amount
+    else:
+        amount = due
+
+    fitting = hub.unmatched_fitting(amount, first_day, last_day, inputs.reference)
+    # Exactly one payment fits: that is a find. None, or several, is not.
     if len(fitting) == 1:
-        clue = "the reference" if inputs.reference else "the amount and day"
+        if inputs.reference:
+            clue = "the reference"
+        else:
+            clue = "the amount and day"
         return _payment_found(ctx, fitting, due, clue, sure=False)
 
     # 3. None fit, or several do. The model hears the same thing both times, because "several"
@@ -246,27 +275,35 @@ def _payment_found(
 ) -> Result:
     """Ask staff to link the money, which also stops calls. The desk never links it by itself."""
     loan = ctx.loan()
-    total = sum(payment.amount for payment in payments)
+    # Add up the money found, and list the payment references.
+    total = 0
+    references = []
+    for payment in payments:
+        total = total + payment.amount
+        references.append(payment.id)
+
     # Staff see the reference and how we found it. The model is given neither.
     summary = (
         f"₹{total:,} received but not matched to loan {loan.id}: "
-        f"{', '.join(payment.id for payment in payments)}. Found by {clue}"
+        f"{', '.join(references)}. Found by {clue}"
     )
     try:
         # The ticket is saved in the same moment as this result, so a dropped call cannot lose it.
         ticket = GrievanceDesk(ctx.session).raise_ticket(
-            loan.id, "payment match", summary, ctx.now, [payment.id for payment in payments]
+            loan.id, "payment match", summary, ctx.now, references
         )
         action = f"Ticket {ticket.id} opened, and further calls are stopped"
     except SystemDown:
         # The money was found, so the calls must stop even if the ticket cannot be raised.
         ctx.call.needs_person = summary
         action = "No ticket could be opened, so a person will follow up. Further calls are stopped"
-    say = (
-        "Say the payment has arrived and we will link it to the loan."
-        if sure
-        else "Say we found a payment that fits, and our team will confirm it is theirs and link it."
-    )
+    # Found by their own phone number, we are sure. Found by details they gave, a person confirms.
+    if sure:
+        say = "Say the payment has arrived and we will link it to the loan."
+    else:
+        say = (
+            "Say we found a payment that fits, and our team will confirm it is theirs and link it."
+        )
     return done(
         f"{summary}. {action}",
         amount_found=total,
@@ -283,7 +320,9 @@ def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
     So late that the loan would leave the early stage: a person decides.
     """
     loan = ctx.loan()
-    if ticket := GrievanceDesk(ctx.session).open_ticket(loan.id):
+    # With a dispute, complaint or hardship ticket open, nobody asks this customer for money.
+    ticket = GrievanceDesk(ctx.session).open_ticket(loan.id)
+    if ticket is not None:
         return refuse(
             f"A {ticket.kind} ticket is open", "Do not ask for payment. A person will follow up."
         )
@@ -292,7 +331,9 @@ def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
     if amount == 0:
         return refuse("Nothing is due", "Tell the customer that nothing is due.")
 
-    today, pay_by, policy = ctx.now.date(), inputs.pay_by, ctx.policy
+    today = ctx.now.date()
+    pay_by = inputs.pay_by
+    policy = ctx.policy
     if pay_by < today:
         return refuse(f"{pay_by.isoformat()} has passed", "Ask again which day they mean.")
 
@@ -310,7 +351,11 @@ def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
             "Do not agree to that day. Call hand_to_human, so that a person can decide.",
         )
 
-    remind_on = pay_by - timedelta(days=policy.remind_days_before_promise) if far_off else None
+    # A far-off promise gets a reminder call a couple of days before the day. A near one does not.
+    if far_off:
+        remind_on = pay_by - timedelta(days=policy.remind_days_before_promise)
+    else:
+        remind_on = None
     CollectionsSystem(ctx.session).save_promise(
         ctx.call.case_id, amount, pay_by, covers_up_to(ctx.now, policy), remind_on
     )
@@ -339,7 +384,9 @@ def _asked_for_sooner(ctx: Context) -> bool:
 
 def send_payment_link(ctx: Context, inputs: NoInputs) -> Result:
     loan = ctx.loan()
-    if ticket := GrievanceDesk(ctx.session).open_ticket(loan.id):
+    # With a dispute, complaint or hardship ticket open, nobody asks this customer for money.
+    ticket = GrievanceDesk(ctx.session).open_ticket(loan.id)
+    if ticket is not None:
         return refuse(
             f"A {ticket.kind} ticket is open", "Do not ask for payment. A person will follow up."
         )
@@ -372,7 +419,9 @@ def open_ticket(ctx: Context, inputs: TicketInputs) -> Result:
 
 def hand_to_human(ctx: Context, inputs: HandoverInputs) -> Result:
     # Saved in the desk's own table, so this works even when every bank system is down.
-    ctx.call.needs_person = ctx.call.needs_person or inputs.reason
+    # If the case is already marked for a person, keep the first reason.
+    if not ctx.call.needs_person:
+        ctx.call.needs_person = inputs.reason
     return done(
         f"Handed to a person: {inputs.reason}",
         do_next="Tell the customer a colleague will contact them.",
@@ -381,13 +430,21 @@ def hand_to_human(ctx: Context, inputs: HandoverInputs) -> Result:
 
 @dataclass(frozen=True)
 class Tool:
+    """One tool, as listed in TOOLS below."""
+
+    # The function that does the work, such as verify_customer. It takes a Context and the
+    # inputs, and gives back a Result.
     run: Callable[[Context, Inputs], Result]
+    # The class that says which inputs the tool accepts, such as VerifyInputs.
     inputs: type[Inputs]
+    # What the model reads to decide when to use the tool.
     description: str
+    # Most tools may only be used once the customer has been verified.
     needs_verified: bool = True
 
     @property
     def name(self) -> str:
+        # The tool's name is its function's name, so verify_customer is called "verify_customer".
         return self.run.__name__
 
     def for_model(self) -> dict:
@@ -439,24 +496,55 @@ TOOLS = [
         needs_verified=False,
     ),
 ]
-BY_NAME = {tool.name: tool for tool in TOOLS}
+# A dictionary from each tool's name to the tool, so run_tool can find one by its name.
+# For example, BY_NAME["check_payment"] is the check_payment tool.
+BY_NAME = {}
+for tool in TOOLS:
+    BY_NAME[tool.name] = tool
 
 
 def run_tool(ctx: Context, name: str, arguments: str) -> Result:
-    """The single way to run a tool. Both agents come through here, so the rules always apply."""
+    """The single way to run a tool. Both agents come through here, so the rules always apply.
+
+    It makes four checks, in order, and refuses at the first one that fails:
+    1. Does a tool with this name exist?
+    2. Are the inputs valid?
+    3. If the tool needs it, is the customer verified?
+    4. Is every bank system the tool needs working?
+    """
+    # 1. Does the tool exist? .get gives None, instead of an error, when the name is not there.
     tool = BY_NAME.get(name)
     if tool is None:
-        return refuse(f"There is no tool called {name}", f"Use one of: {', '.join(BY_NAME)}.")
+        all_names = ", ".join(BY_NAME.keys())
+        return refuse(f"There is no tool called {name}", f"Use one of: {all_names}.")
+
+    # 2. Are the inputs valid? The model sends them as JSON text. Pydantic reads that text into
+    # the tool's inputs class, and raises ValidationError if anything is wrong or extra.
+    if not arguments:
+        arguments = "{}"  # no inputs at all is the same as an empty set of inputs
     try:
-        inputs = tool.inputs.model_validate_json(arguments or "{}")
+        inputs = tool.inputs.model_validate_json(arguments)
     except ValidationError as error:
-        problems = "; ".join(
-            f"{'.'.join(map(str, item['loc'])) or 'input'}: {item['msg']}"
-            for item in error.errors()
+        # Turn each problem into one short line, such as "birth_date: Input should be a date".
+        problems = []
+        for item in error.errors():
+            # item["loc"] says where the problem is, such as ("birth_date",). Join its parts.
+            parts = []
+            for part in item["loc"]:
+                parts.append(str(part))
+            place = ".".join(parts)
+            if place == "":
+                place = "input"
+            problems.append(f"{place}: {item['msg']}")
+        all_problems = "; ".join(problems)
+        return refuse(
+            f"The inputs are not valid. {all_problems}", "Correct the inputs and try again."
         )
-        return refuse(f"The inputs are not valid. {problems}", "Correct the inputs and try again.")
+
+    # 3. Is the customer verified, if this tool needs it?
     if tool.needs_verified and not ctx.call.verified:
         return refuse("The customer is not verified", "Call verify_customer first.")
+    # 4. Run the tool. If a bank system it needs is down, refuse instead of guessing.
     try:
         return tool.run(ctx, inputs)
     except SystemDown as problem:
@@ -469,16 +557,26 @@ def run_tool(ctx: Context, name: str, arguments: str) -> Result:
 
 def run_and_record(ctx: Context, name: str, inputs: str | dict) -> Result:
     """Run a tool and save what happened. Our own agent and the voice agent both use this."""
-    arguments = inputs if isinstance(inputs, str) else json.dumps(inputs, ensure_ascii=False)
+    # Our agent sends the inputs as JSON text. The voice agent sends a dictionary. Turn a
+    # dictionary into JSON text, so run_tool always gets the same kind of thing.
+    if isinstance(inputs, str):
+        arguments = inputs
+    else:
+        arguments = json.dumps(inputs, ensure_ascii=False)
+
+    # Note the time, so we can record how long the tool took.
     started = clock.monotonic()
     result = run_tool(ctx, name, arguments)
+    seconds = clock.monotonic() - started
+
+    # Record the step for the panel on the call page.
     CallStore(ctx.session).add_step(
         ctx.call,
-        "tool",
-        name,
-        result.ok,
-        result.summary,
-        {"inputs": arguments, "result": result.data},
-        int((clock.monotonic() - started) * 1000),
+        kind="tool",
+        name=name,
+        ok=result.ok,
+        summary=result.summary,
+        detail={"inputs": arguments, "result": result.data},
+        milliseconds=int(seconds * 1000),
     )
     return result

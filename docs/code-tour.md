@@ -46,7 +46,7 @@ payment" is above "Wait" in the `NextStep` list, so it wins. That is why her row
 | `str \| None` | Text, or empty | `care_flag: str \| None` |
 | `f"..."` | Text with values dropped into the braces | `f"₹{amount:,} is due"` |
 | `[f(x) for x in list]` | Do `f` to each item and collect the results | `worklist.build` |
-| `A if test else B` | Use A when the test is true, otherwise B | `reason` in most rules |
+| `if` / `elif` / `else` | Try one test after another. Only the first that is true runs | `reason` in most rules |
 | `@app.get("/")` | A tag on the function below: use it for this address | `app.py` |
 | `with ... as x:` | Open something, use it, and close it safely even after an error | `SessionLocal.begin()` |
 | `yield` | Hand something over, wait, then come back and finish | `get_session` |
