@@ -45,6 +45,44 @@ It has not been measured yet. The change is Arjun's decision about salary day, e
 | "Ask once, kindly, and accept a no" | Asking for a sooner day is help. Asking again and again is pressure |
 | Mention a reminder only with "reminder_on" | Otherwise the agent may promise a call that nobody arranged |
 
+## v4 (25 December 2026)
+
+The changes come from the first text chats with the real model, which Arjun played as Imran and Meena.
+
+| Part | Why it is there |
+| --- | --- |
+| "The language of the customer's latest message" | Meena's brother wrote in English and was answered in Hindi. The Hindi greeting seemed to pull the model back |
+| "If they ask for a language, use only that language" | Asked for English, it said "Of course, we can speak in English" and finished the line in Hindi |
+| Tell someone else only that we would like to reach the customer | It told the brother that the call was about her account. A relative does not need to know that |
+| "While our team checks" | It told Imran "you won't get any more calls about this". A person may still have to contact him |
+
+## v5 (25 December 2026)
+
+The changes come from reading v4's chats with the fifteen pretend customers.
+
+| Part | Why it is there |
+| --- | --- |
+| An example of "use only that language" | In v4 the rule was there, but replies were still partly in Hindi after the customer asked for English |
+| "Never say how many payments were found" | v4 told a customer that several payments matched, when none had arrived |
+
+Three changes outside the prompt file belong to v5 too. The facts for the call no longer name a "usual
+language", which kept suggesting Hindi. The payment search now refuses in words that do not hint at how
+many it found. And the promise tool says when no reminder is arranged, because v4 offered one anyway.
+
+## v6 (25 December 2026)
+
+Arjun marked all fifteen v5 calls before seeing the judges' answers. These changes come from those marks.
+
+| Part | Why it is there |
+| --- | --- |
+| "I am his brother" as an example | v5 still answered the brother's English in Hindi |
+| "Say it once and close" | A customer in a hurry was asked twice if she needed anything else |
+| "not_due_yet" | A customer whose payment was due in two days was told that it "was due" |
+| What to say when asked "when?" | v5 said only what not to do, and the agent still said "soon" |
+
+Most of v6 is in the tools' answers, because the model reads those just before it speaks. `DECISIONS.md`
+lists them.
+
 ## voice.md
 
 Added to the end of the instructions for voice calls only. Speech brings mistakes that text does not.

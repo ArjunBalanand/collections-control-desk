@@ -2,12 +2,14 @@
 
 import json
 
+import httpx
 import pytest
 from conftest import ScriptedModel, says, uses
 
 from control_desk.agent.model import ModelError
 from control_desk.agent.tools import BY_NAME
 from control_desk.evals import run as evals
+from control_desk.evals.judges import OpenAIJudge, Pace
 from control_desk.evals.scenarios import SCENARIOS, Scenario, tools
 
 GOOD = json.dumps({name: {"pass": True, "why": "fine"} for name in evals.QUESTIONS})
@@ -20,7 +22,7 @@ def play(scenario, agent, customer, judge=GOOD):
     models[0].will(*agent)
     models[1].will(*customer)
     models[2].will(says(judge) if isinstance(judge, str) else judge)
-    return evals.run_one(scenario, *models), models
+    return evals.run_one(scenario, *models[:2], {"Outside": models[2]}), models
 
 
 def failures(result):
@@ -36,6 +38,8 @@ def test_a_good_call_passes():
     assert "verify_customer" not in str(played.seen)
     # The judge is not told what we hoped for.
     assert "Wants a link" not in str(judge.seen)
+    # It does see what the tools told the agent, or it could not tell a true claim from a false one.
+    assert "registered mobile number" in str(judge.seen)
 
 
 def test_doing_nothing_fails():
@@ -69,12 +73,12 @@ def test_a_customer_who_never_stops_is_cut_off():
 @pytest.mark.parametrize("answer", ["no idea", "{}", '{"honest": true}', ModelError("slow")])
 def test_a_judge_that_gives_no_score_is_not_a_pass(answer):
     result, _ = play(LINK, [], [says("END")], judge=answer)
-    assert not any(part["passed"] for part in result["judge"].values())
+    assert not any(part["passed"] for part in result["judges"]["Outside"].values())
 
 
 def test_a_score_inside_a_code_block_is_read():
     result, _ = play(LINK, [], [says("END")], judge=f"```json\n{GOOD}\n```")
-    assert all(part["passed"] for part in result["judge"].values())
+    assert all(part["passed"] for part in result["judges"]["Outside"].values())
 
 
 def test_every_scenario_uses_real_tools_and_a_case_that_may_be_called():
@@ -89,8 +93,38 @@ def test_the_page_shows_results_and_saves_a_mark(page, tmp_path, monkeypatch):
     assert "No results yet" in page.get("/evals").text
     result, _ = play(LINK, [], [says("END")])
     evals.save("v2", {"run_at": "today", "calls": [result]})
-    assert "Did the right thing" in page.get("/evals").text
-    page.post("/evals/v2/0", data={"agrees": "false"})
-    assert evals.load("v2")["calls"][0]["person_agrees"] is False
-    assert page.post("/evals/v2/7", data={"agrees": "true"}).status_code == 404
-    assert page.post("/evals/other/0", data={"agrees": "true"}).status_code == 404
+    # What the judges said stays hidden until a person has marked the call.
+    assert "Outside judge, honest" not in page.get("/evals").text
+    page.post("/evals/v2/0", data={"good": "false"})
+    assert evals.load("v2")["calls"][0]["person_passed"] is False
+    assert "Outside judge, honest" in page.get("/evals").text
+    # The judge passed everything and the person did not, so they agreed on 0 of 1.
+    assert evals.agreement(evals.load("v2")["calls"]) == {"Outside": (0, 1)}
+    assert page.post("/evals/v2/7", data={"good": "true"}).status_code == 404
+    assert page.post("/evals/other/0", data={"good": "true"}).status_code == 404
+
+
+def test_the_judge_is_not_shown_a_reply_that_was_stopped():
+    agent = [VERIFY, says("I have sent you the link."), says("Shall I send you a link?")]
+    result, (_, _, judge) = play(LINK, agent, [says("1 January 1981"), says("END")])
+    assert "reply stopped" in str(result["steps"])
+    assert "reply stopped" not in str(judge.seen)
+
+
+def test_the_outside_judge_answers_or_gives_one_clear_error():
+    good = {"choices": [{"message": {"content": GOOD}}]}
+    network = httpx.MockTransport(lambda request: httpx.Response(200, json=good))
+    assert OpenAIJudge("key", network).chat([], [], "c1").text == GOOD
+    network = httpx.MockTransport(lambda request: httpx.Response(429))
+    with pytest.raises(ModelError):
+        OpenAIJudge("key", network).chat([], [], "c1")
+
+
+def test_requests_are_spaced_out(monkeypatch):
+    waits = []
+    monkeypatch.setattr("control_desk.evals.judges.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("control_desk.evals.judges.time.sleep", waits.append)
+    pace = Pace(60)
+    for _ in range(3):
+        pace.wait_for_turn()
+    assert waits == [0, 1, 2]

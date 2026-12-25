@@ -54,6 +54,19 @@ def test_verifying_releases_the_loan_details(ctx):
     assert result.data["amount_due"] == 18_200
 
 
+@pytest.mark.parametrize(("days", "not_due_yet"), [(2, True), (0, False), (-1, False)])
+def test_a_loan_that_is_not_due_yet_is_never_called_late(ctx, days, not_due_yet):
+    instalment = ctx.session.scalar(select(Instalment).where(Instalment.loan_id == "LN03"))
+    instalment.due_date = ctx.now.date() + timedelta(days=days)
+    result = use(ctx, "verify_customer", speaking_to_customer=True, birth_date=BIRTH_DATE[3])
+    assert result.ok
+    assert ("not_due_yet" in result.data) is not_due_yet
+    if not_due_yet:
+        assert result.data["due_in_days"] == 2 and "days_late" not in result.data
+    else:
+        assert result.data["days_late"] == -days
+
+
 def test_a_wrong_birth_date_releases_nothing(ctx):
     result = use(ctx, "verify_customer", speaking_to_customer=True, birth_date="1990-01-01")
     assert not result.ok and not ctx.call.verified
@@ -130,6 +143,8 @@ def test_a_payment_from_their_own_phone_needs_no_questions(verified):
 def test_the_amount_and_day_are_enough(verified):
     first = use(verified, "check_payment")
     assert not first.ok and "how much" in first.data["do_next"]
+    # Only their own phone was searched so far, so "we have no such payment" would be untrue.
+    assert "do not say the payment is missing" in first.data["do_next"]
     result = use(verified, "check_payment", amount=18_200, paid_on=in_days(verified, -1))
     assert result.ok and result.data["covers_amount_due"]
     assert ticket_kind(verified) == "payment match"
@@ -243,12 +258,12 @@ def test_a_near_day_needs_no_reminder(verified):
 # Customer 3 is 14 days late, so in 16 days the loan is 30 days late.
 @pytest.mark.parametrize(("days", "allowed"), [(16, True), (17, False)])
 def test_a_person_decides_if_the_loan_would_be_too_late(verified, days, allowed):
-    use(verified, "record_promise", pay_by=in_days(verified, days))
+    first = use(verified, "record_promise", pay_by=in_days(verified, days))
+    # A day that is too late goes to a person at once, before the agent can offer to accept it.
+    assert ("hand_to_human" in first.data["do_next"]) is not allowed
     says(verified, "Could you pay any sooner?")
     result = use(verified, "record_promise", pay_by=in_days(verified, days))
     assert result.ok is allowed
-    if not allowed:
-        assert "hand_to_human" in result.data["do_next"]
 
 
 def test_repeating_a_tool_does_nothing_new(verified):
@@ -284,6 +299,25 @@ def test_no_link_or_promise_after_hardship(verified):
     assert use(verified, "open_ticket", kind="hardship", summary="Lost their job").ok
     assert not use(verified, "send_payment_link").ok
     assert not use(verified, "record_promise", pay_by=in_days(verified, 1)).ok
+
+
+def test_a_dispute_promises_neither_a_time_nor_a_pause(verified):
+    result = use(verified, "open_ticket", kind="dispute", summary="Expected 17,000 rupees")
+    assert "cannot explain the amount" in result.data["do_next"]
+    assert "do not promise that nobody will ask" in result.data["do_next"]
+    assert "do not know the time" in result.data["do_next"]
+
+
+@pytest.mark.parametrize(
+    "said", ["03-03-1983", "1983-03-03", "3 March 1983", "March 3, 1983", "03 मार्च 1983"]
+)
+def test_notes_for_staff_carry_no_birth_date(verified, said):
+    note = f"Customer (DOB {said}) paid on 22 December 2026 and wants a person"
+    use(verified, "hand_to_human", reason=note)
+    use(verified, "open_ticket", kind="complaint", summary=note)
+    ticket = verified.session.scalar(select(Ticket).where(Ticket.kind == "complaint"))
+    for saved in (verified.call.needs_person, ticket.summary):
+        assert "1983" not in saved and "22 December 2026" in saved
 
 
 # Mistakes by the model, and outages

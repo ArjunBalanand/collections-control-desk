@@ -126,7 +126,8 @@ reminder.
 
 **Two details were added by Claude, and Arjun has not confirmed them:**
 
-- If the loan would be more than 30 days late by that day, a person decides.
+- If the loan would be more than 30 days late by that day, a person decides. This is checked first, so
+  the agent never offers to accept a day and then has to take it back.
 - The reminder is two days before, which leaves a day to sort out a problem.
 
 **Not built: part payments.** The payment link and the promise are always for the full amount. Taking part
@@ -150,9 +151,41 @@ whatever the model says. The evals show whether the model itself does a good job
 - **Code scores the actions,** because there is a right answer: which tools ran, and what was said before
   the customer was verified.
 - **A judge model scores the words,** because "respectful" and "clear" have no exact test.
-- **A person checks the judge.** The evals page records whether we agree with it. The agent, the customer
-  and the judge are all Sarvam models, so they may share the same blind spots.
+- **The main judge comes from another company.** The agent and the pretend customer are Sarvam models, so
+  a Sarvam judge may share their blind spots. GPT's verdict counts, and Sarvam's is shown beside it.
+  Without an OpenAI key, Sarvam judges alone. Only made-up conversations are sent to OpenAI. For a
+  bank's real calls, the judge would have to run where the bank's data is allowed to go.
+- **A person checks the judges.** They mark each call before the page shows what the judges said, so that
+  the judges cannot sway them. The page then shows how often each judge agreed with the person.
 - **Results are saved for each prompt version,** so a change to the prompt can be compared with the last one.
+
+**What the first marked round taught us (25 December 2026).** Arjun marked all fifteen v5 calls before
+seeing the judges' answers. GPT and Sarvam each agreed 11 times out of 15. But GPT also failed all three
+calls that Arjun failed, and Sarvam failed none of them. So GPT stays the main judge, and its reasons are still
+read, because it is sometimes too strict. Fifteen calls are a first check, not proof.
+
+Most faults came from what our tools told the agent, so most fixes are there and not in the prompt:
+
+- A first search that finds nothing no longer lets the agent say the payment is missing.
+- A customer who has no payment reference is not asked for it.
+- A loan that is not due yet is described that way, and not as "0 days late".
+- After a handover, the agent is told that it does not know when the colleague will call.
+- In a dispute, the agent says it cannot explain the amount. It does not promise that nobody will ask for
+  payment, because this desk cannot speak for the whole bank.
+- The note to a colleague should leave out the date of birth.
+
+**What happened next.** On the same questions, v4 passed 5 calls, v5 passed 8 and v6 passed 9. The brother's
+story changed for v6, and the pretend customers say different things each time, so this is not proof. We
+agreed to run v6 once and stop. Reading its calls showed what is still wrong:
+
+- The agent still said "soon" in two calls, although the tool told it not to.
+- It still wrote a date of birth in a note to a colleague. So code now removes birth dates from notes
+  and tickets. The saved conversation still has it, because the customer said it there.
+- It told one customer that calls about the payment would not come again. Both judges missed this.
+- It told a customer's brother that it would pass on a request, which no tool did.
+- It said it had noted a payment day that the tool had refused to save.
+- The earlier check for a day that is too late was not tried, because that call went another way. Only our
+  tests cover it. Nor do we know if the agent follows a customer into English before being asked.
 
 Recorded calls would be better than pretend customers, because real people are less predictable. We have
 none yet, and a bank pilot would provide them.
@@ -165,7 +198,8 @@ none yet, and a bank pilot would provide them.
 | The text conversation | `sarvam-105b-conversations` | Made for live dialogue. It never uses reasoning tokens, so replies start sooner |
 | Checking each reply | None | Word and number checks are fast and give the same answer every time |
 | Playing the customer in evals | `sarvam-105b-conversations` | It is made for natural talk |
-| Judging a call in evals | `sarvam-105b` | It thinks before it answers. That is too slow for a call, but good for judging one |
+| Judging a call in evals | `gpt-6.2-sol` | From another company, so less likely to share the agent's blind spots |
+| Second judge in evals | `sarvam-105b` | It thinks before it answers. That is too slow for a call, but fine for judging one |
 | Whether a promise was kept | None | Money either came or it did not |
 | The outcome of a call | None | It comes from which tools succeeded, not from what was said |
 

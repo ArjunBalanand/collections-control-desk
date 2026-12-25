@@ -64,9 +64,10 @@ class SarvamModel:
         transport: httpx.BaseTransport | None = None,
         name: str = MODEL_NAME,
         max_tokens: int = MAX_REPLY_TOKENS,
+        timeout: int = TIMEOUT_SECONDS,
     ):
         self.api_key = api_key or os.getenv("SARVAM_API_KEY")
-        self.name, self.max_tokens = name, max_tokens
+        self.name, self.max_tokens, self.timeout = name, max_tokens, timeout
         self.transport = transport  # only the tests set this, to fake the network
 
     def chat(self, messages: list[dict], tools: list[dict], call_id: str) -> ModelReply:
@@ -89,7 +90,7 @@ class SarvamModel:
             if attempt:
                 time.sleep(0.5)
             try:
-                with httpx.Client(timeout=TIMEOUT_SECONDS, transport=self.transport) as client:
+                with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
                     response = client.post(URL, json=body, headers=headers)
             except httpx.HTTPError as error:
                 problem = type(error).__name__
@@ -101,11 +102,12 @@ class SarvamModel:
             # Any other error is our mistake, such as a bad key. Trying again would not help.
             if response.status_code != 200:
                 raise ModelError(f"status {response.status_code}")
-            return _read(response)
+            return read_reply(response)
         raise ModelError(f"{problem}, after {TRIES} tries")
 
 
-def _read(response: httpx.Response) -> ModelReply:
+def read_reply(response: httpx.Response) -> ModelReply:
+    """Turn the answer into a ModelReply. OpenAI answers in the same shape, so the evals use it too."""
     try:
         data = response.json()
         choice = data["choices"][0]

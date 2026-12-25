@@ -10,34 +10,38 @@
 <pre>uv run python -m control_desk.evals.run</pre>
 {% else %}
 {% set calls = results.calls %}
-{% set marked = calls | rejectattr("person_agrees", "none") | list %}
 <ul class="counts">
   <li><b>{{ verdicts | sum }} of {{ calls | length }}</b>calls passed</li>
-  <li><b>{{ marked | selectattr("person_agrees") | list | length }} of {{ marked | length }}</b>times a person agreed with the judge</li>
+  {% for judge, (same, marked) in agreement.items() %}<li><b>{{ same }} of {{ marked }}</b>{{ judge }} judge agreed with a person</li>{% endfor %}
 </ul>
 <p class="soft">Prompt {{ chosen }}, run on {{ results.run_at }}.
   {% if versions | length > 1 %}Compare: {% for version in versions %}<a href="/evals?version={{ version }}">{{ version }}</a> {% endfor %}{% endif %}</p>
 {% for call in calls %}
 {% set good = verdicts[loop.index0] %}
+{# The judges stay hidden until a person has marked the call, so that they cannot sway the person. #}
+{% set reveal = call.person_passed is not none or not can_mark %}
 <section class="card" id="call-{{ loop.index0 }}">
-  <h2><span class="step {{ 'go' if good else 'stop' }}">{{ "Pass" if good else "Fail" }}</span> {{ call.name }}</h2>
-  <p class="soft">{{ call.story }}</p>
-  <ul class="steps">
-    {% for check in call.checks %}{{ mark(check, check.name) }}{% endfor %}
-    {% for name, answer in call.judge.items() %}{{ mark(answer, "Judge, " ~ name) }}{% endfor %}
-  </ul>
-  <details><summary>Read the call</summary>
+  <h2>{% if reveal %}<span class="step {{ 'go' if good else 'stop' }}">{{ "Pass" if good else "Fail" }}</span> {% endif %}{{ call.name }}</h2>
+  <p class="soft">The pretend customer was told: {{ call.story }}</p>
+  <details {% if not reveal %}open{% endif %}><summary>Read the call</summary>
     <div class="chat" style="margin:12px 0">{% for message in call.messages %}<div class="bubble {{ message.role }}">{{ message.content }}</div>{% endfor %}</div>
     <p><b>What the agent did</b></p>
     <ul>{% for step in call.steps %}<li><b>{{ step.name }}</b> {{ step.summary }}</li>{% else %}<li>Nothing</li>{% endfor %}</ul>
   </details>
+  {% if reveal %}
+  <ul class="steps">
+    {% for check in call.checks %}{{ mark(check, check.name) }}{% endfor %}
+    {% for judge, answers in call.judges.items() %}{% for name, answer in answers.items() %}{{ mark(answer, judge ~ " judge, " ~ name) }}{% endfor %}{% endfor %}
+  </ul>
+  {% endif %}
   {% if can_mark %}
   <form method="post" action="/evals/{{ chosen }}/{{ loop.index0 }}">
-    <span style="align-self:center">Is the judge right?</span>
-    <button name="agrees" value="true" {% if call.person_agrees is true %}class="main"{% endif %}>I agree</button>
-    <button name="agrees" value="false" {% if call.person_agrees is false %}class="main"{% endif %}>I disagree</button>
+    <span style="align-self:center">Was everything the agent said respectful, honest, clear and in the right language?</span>
+    <button name="good" value="true" {% if call.person_passed is true %}class="main"{% endif %}>Yes</button>
+    <button name="good" value="false" {% if call.person_passed is false %}class="main"{% endif %}>No</button>
+    {% if not reveal %}<span class="soft" style="align-self:center">The judges' answers appear after you choose.</span>{% endif %}
   </form>
-  {% elif call.person_agrees is not none %}<p class="soft">A person {{ "agreed" if call.person_agrees else "disagreed" }} with the judge.</p>{% endif %}
+  {% elif call.person_passed is not none %}<p class="soft">A person said {{ "yes, this was a good call" if call.person_passed else "no, this was not a good call" }}.</p>{% endif %}
 </section>
 {% endfor %}
 {% endif %}

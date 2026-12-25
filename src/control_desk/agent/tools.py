@@ -10,6 +10,7 @@ There is no tool for a discount, a waiver or a new due date. What is missing is 
 """
 
 import json
+import re
 import time as clock
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -87,6 +88,29 @@ def refuse(reason: str, do_next: str) -> Result:
     return Result(False, reason, {"reason": reason, "do_next": do_next})
 
 
+# What to say after a case goes to a person. No tool arranges a time, so even "soon" is a guess.
+COLLEAGUE_WILL_CONTACT = (
+    "Tell the customer a colleague will contact them. Do not say 'soon'. If they ask when, say you "
+    "do not know the time."
+)
+
+
+# A full date in a year when an adult was born, such as 03-03-1983, 1983-03-03 or 3 March 1983.
+# Dates that matter in a note, such as when they paid, are recent, so they stay.
+BIRTH_YEAR = r"(?:19\d\d|200\d)"
+BIRTH_DATE = re.compile(
+    rf"\b{BIRTH_YEAR}[-/.]\d{{1,2}}[-/.]\d{{1,2}}\b"  # 1983-03-03
+    rf"|\b\d{{1,2}}[-/. ]\d{{1,2}}[-/. ]{BIRTH_YEAR}\b"  # 03-03-1983
+    rf"|\b\d{{1,2}}(?:st|nd|rd|th)? [^\s\d]+ {BIRTH_YEAR}\b"  # 3 March 1983
+    rf"|\b[^\s\d]+ \d{{1,2}}(?:st|nd|rd|th)?,? {BIRTH_YEAR}\b"  # March 3, 1983
+)
+
+
+def without_birth_date(note: str) -> str:
+    """Staff do not need it. The model was told to leave it out of notes, and still wrote it."""
+    return BIRTH_DATE.sub("[date removed]", note)
+
+
 # The inputs of each tool. Pydantic checks what the model sends against these, and the same
 # classes produce the description of the inputs that the model reads.
 class Inputs(BaseModel):
@@ -133,7 +157,8 @@ class HandoverInputs(Inputs):
     reason: str = Field(
         min_length=5,
         max_length=400,
-        description="What the customer needs, for the person who calls",
+        # The colleague can look the customer up, so the note need not carry private details.
+        description="What the customer needs, for the person who calls. Leave out the date of birth",
     )
 
 
@@ -146,7 +171,8 @@ def verify_customer(ctx: Context, inputs: VerifyInputs) -> Result:
         return done(
             "Someone else answered. Nothing was shared",
             verified=False,
-            do_next="Share nothing. Ask when the customer can be reached, then say goodbye.",
+            do_next="Share nothing. Ask when the customer can be reached, then say goodbye. Reply in "
+            "the language this person is using, not the language of the greeting.",
         )
     if inputs.birth_date is None:
         return refuse("No date of birth was given", "Ask the customer for their date of birth.")
@@ -175,7 +201,18 @@ def verify_customer(ctx: Context, inputs: VerifyInputs) -> Result:
     details = {"amount_due": amount, "product": loan.product}
     if due_date:
         details["due_date"] = due_date.isoformat()
-        details["days_late"] = max((ctx.now.date() - due_date).days, 0)
+        days_late = (ctx.now.date() - due_date).days
+        # Say "not due yet" outright. Given only "0 days late", the model told a customer whose
+        # payment was due in two days that it "was due".
+        if days_late < 0:
+            details["not_due_yet"] = True
+            details["due_in_days"] = -days_late
+            details["do_next"] = (
+                "The payment is not due yet, so this is a friendly reminder. Say when it will be "
+                "due. Never say or suggest that they are late."
+            )
+        else:
+            details["days_late"] = days_late
     # With a promise still open, the gate only allows a call that is the arranged reminder.
     promise = CollectionsSystem(ctx.session).open_promise(call.case_id)
     if promise is not None:
@@ -223,8 +260,9 @@ def check_payment(ctx: Context, inputs: CheckPaymentInputs) -> Result:
     if not has_amount_and_day and inputs.reference is None:
         return refuse(
             "No payment from their own number was found",
-            "Ask how much they paid and on which day, then call check_payment again with both. "
-            "Do not ask for a reference yet.",
+            "The search is not finished, so do not say the payment is missing or not in our records. "
+            "Say you need a few details to find it. Ask how much they paid and on which day, then "
+            "call check_payment again with both. Do not ask for a reference yet.",
         )
     if inputs.paid_on and inputs.paid_on > today:
         return refuse("That day has not come yet", "Ask again on which day they paid.")
@@ -258,14 +296,16 @@ def check_payment(ctx: Context, inputs: CheckPaymentInputs) -> Result:
     # would tell the customer something about other people's payments.
     if inputs.reference is None:
         return refuse(
-            "Those details do not point to one payment",
-            "Repeat the amount and the day back to them. If both are right, ask for the last four "
-            "digits of the reference, which their payment app shows. If they do not have it, call "
-            "hand_to_human.",
+            "We could not confirm a payment from those details",
+            "Say only that you could not confirm it yet, and not how many were found. Repeat the "
+            "amount and the day back to them. If they have already said they have no reference, do "
+            "not ask for one: call hand_to_human. Otherwise ask for the last four digits of the "
+            "reference, which their payment app shows. If they do not have it, call hand_to_human.",
         )
     return refuse(
-        "Those details do not point to one payment",
-        "Repeat the digits back to them. If they are right, call hand_to_human, so that a person "
+        "We could not confirm a payment from those details",
+        "Say only that you could not confirm it, and not how many were found. Repeat the digits "
+        "back to them. If they are right, call hand_to_human, so that a person "
         "can look for it.",
     )
 
@@ -337,18 +377,23 @@ def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
     if pay_by < today:
         return refuse(f"{pay_by.isoformat()} has passed", "Ask again which day they mean.")
 
+    # This limit comes first. Otherwise the agent asks for a sooner day, offers to accept the
+    # customer's own day if there is none, and only then finds out that it may not.
+    due_date = LoanSystem(ctx.session).oldest_unpaid_date(loan.id)
+    last_day = due_date + timedelta(days=policy.hand_over_after_days_late)
+    if pay_by > last_day:
+        return refuse(
+            f"By {pay_by:%d %b} the loan would be over {policy.hand_over_after_days_late} days late",
+            "Do not agree to that day or suggest another. Call hand_to_human, so that a person can "
+            "decide. Then tell the customer that you cannot agree to that day yourself.",
+        )
+
     far_off = pay_by > today + timedelta(days=policy.ask_sooner_after_days)
     if far_off and not _asked_for_sooner(ctx):
         return refuse(
             f"{pay_by:%d %b} is more than {policy.ask_sooner_after_days} days away",
             "Say kindly that it is better to pay sooner, and ask once if an earlier day is "
             "possible. If it is not, accept that and call record_promise again with their day.",
-        )
-    due_date = LoanSystem(ctx.session).oldest_unpaid_date(loan.id)
-    if pay_by > due_date + timedelta(days=policy.hand_over_after_days_late):
-        return refuse(
-            f"By {pay_by:%d %b} the loan would be over {policy.hand_over_after_days_late} days late",
-            "Do not agree to that day. Call hand_to_human, so that a person can decide.",
         )
 
     # A far-off promise gets a reminder call a couple of days before the day. A near one does not.
@@ -367,6 +412,10 @@ def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
         data["do_next"] = (
             "Thank them. Say we will call around the reminder day to remind them and to check if "
             "anything has changed. If they ask, the due date itself has not moved."
+        )
+    else:
+        data["do_next"] = (
+            "Thank them and repeat the day. No reminder call is arranged, so do not offer one."
         )
     return done(summary, **data)
 
@@ -408,23 +457,31 @@ def open_ticket(ctx: Context, inputs: TicketInputs) -> Result:
     if inputs.kind != "complaint" and not ctx.call.verified:
         return refuse("The customer is not verified", "Verify them first, or call hand_to_human.")
     ticket = GrievanceDesk(ctx.session).raise_ticket(
-        ctx.loan().id, inputs.kind, inputs.summary, ctx.now
+        ctx.loan().id, inputs.kind, without_birth_date(inputs.summary), ctx.now
     )
+    do_next = f"{COLLEAGUE_WILL_CONTACT} Do not ask for payment."
+    if inputs.kind == "dispute":
+        # The money is still due, and other parts of the bank may still ask for it.
+        do_next += (
+            " Say you cannot explain the amount yourself. Do not call it an investigation, and do "
+            "not promise that nobody will ask for payment."
+        )
     return done(
         f"{inputs.kind.capitalize()} ticket {ticket.id} opened. Further calls are stopped",
         ticket=ticket.id,
-        do_next="Tell the customer a person will contact them. Do not ask for payment.",
+        do_next=do_next,
     )
 
 
 def hand_to_human(ctx: Context, inputs: HandoverInputs) -> Result:
     # Saved in the desk's own table, so this works even when every bank system is down.
     # If the case is already marked for a person, keep the first reason.
+    reason = without_birth_date(inputs.reason)
     if not ctx.call.needs_person:
-        ctx.call.needs_person = inputs.reason
+        ctx.call.needs_person = reason
     return done(
-        f"Handed to a person: {inputs.reason}",
-        do_next="Tell the customer a colleague will contact them.",
+        f"Handed to a person: {reason}",
+        do_next=COLLEAGUE_WILL_CONTACT,
     )
 
 

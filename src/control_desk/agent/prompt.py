@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..calls import Call
 
-VERSION = "v3"
+VERSION = "v6"
 PROMPTS = Path(__file__).parent / "prompts"
 INSTRUCTIONS = (PROMPTS / f"{VERSION}.md").read_text(encoding="utf-8")
 VOICE_EXTRAS = (PROMPTS / "voice.md").read_text(encoding="utf-8")
@@ -37,6 +37,10 @@ def fixed_line(lines: dict[str, str], language: str) -> str:
     return lines.get(language, lines["English"])
 
 
+def _greeting_language(language: str) -> str:
+    return language if language in GREETINGS else "English"
+
+
 def greeting(name: str, language: str) -> str:
     return fixed_line(GREETINGS, language).format(name=name)
 
@@ -46,9 +50,11 @@ def system_message(name: str, language: str, today: date, greeting: str) -> dict
     facts = (
         "\n# This call\n"
         f"- Customer's name: {name}\n"
-        f"- Customer's usual language: {language}\n"
         f"- Today: {today:%A, %d %B %Y}\n"
         f'- You have already opened the call by saying: "{greeting}"\n'
+        # Last, and worded as the past, because "usual language: Hindi" pulled the model back to it.
+        f"- That greeting was in {_greeting_language(language)}. From now on, the customer's own "
+        "words decide the language, not the greeting.\n"
     )
     return {"role": "system", "content": INSTRUCTIONS + facts}
 
@@ -67,15 +73,16 @@ def voice_instructions() -> str:
     return (
         f"{INSTRUCTIONS}{VOICE_EXTRAS}\n# This call\n"
         "- Customer's name: {{customer_name}}\n"
-        "- Customer's usual language: {{customer_language}}\n"
         "- Today: {{today}}\n"
+        "- You greeted the customer in {{customer_language}}. From now on, the customer's own words "
+        "decide the language, not the greeting.\n"
     )
 
 
 def voice_start(call: Call) -> dict:
     """What the browser passes to Sarvam. Like the text agent, it gets no loan facts."""
     # Only languages with a checked greeting. Everyone else starts in English.
-    language = call.language if call.language in GREETINGS else "English"
+    language = _greeting_language(call.language)
     return {
         "agent_variables": {
             "call_id": call.id,

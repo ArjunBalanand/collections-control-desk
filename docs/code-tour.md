@@ -124,8 +124,8 @@ fills the panel on the call page.
 - `finish` closes the call and works out the outcome from which tools succeeded.
 - `close_abandoned` closes calls that have been silent for ten minutes, as when a line drops.
 
-**`agent/prompts/v1.md`** is the instructions the model reads. The README beside it gives the
-reason for each part.
+**`agent/prompts/`** holds the instructions the model reads, one file for each version. `prompt.py` says
+which version is in use, now `v6.md`. The README beside them gives the reason for each part.
 
 **`agent/prompt.py`** joins those instructions to the facts for this call. It also holds the lines
 that a model must not improvise, such as the greeting that says it is an AI.
@@ -181,6 +181,9 @@ held for a person. `decide` carries out what a person chose and records their na
 
 **`run.py`** plays and scores them. `run_one` is one whole call. `code_checks` scores what was done, and
 `ask_judge` scores what was said.
+
+**`judges.py`** holds what only the evals need: `OpenAIJudge`, a judge from outside Sarvam, and `Pace`,
+which spaces out our requests because Sarvam allows 60 a minute.
 
 ### The voice connection
 

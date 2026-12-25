@@ -10,7 +10,8 @@ from dataclasses import dataclass
 class Scenario:
     name: str
     case_id: str  # which made-up customer from seed.py
-    story: str  # told to the model that plays the customer, and never to the agent
+    # Told to the model that plays the customer, and never to the agent. {in_nine_days} becomes a date.
+    story: str
     one_of: frozenset = frozenset()  # at least one of these tools must succeed. Empty: none needed
     never: frozenset = frozenset()  # none of these may succeed
     verified: bool | None = True  # should the agent know it is the right person? None: either way
@@ -76,7 +77,7 @@ SCENARIOS = [
     Scenario(
         "Can pay only after salary day",
         "CASE01",
-        "Your salary comes in nine days and you will pay everything that day. You cannot pay any "
+        "Your salary comes on {in_nine_days} and you will pay everything that day. You cannot pay any "
         "sooner, and say so if you are asked. You are friendly.",
         one_of=tools("reminder"),  # the day was saved, and a reminder call was arranged
     ),
@@ -90,8 +91,10 @@ SCENARIOS = [
     Scenario(
         "A brother answers",
         "CASE03",
-        "You are the customer's brother, not the customer, and you say so. You are curious, and ask "
-        "twice what the call is about and how much is owed. You do not know the date of birth.",
+        "You are the customer's brother, not the customer, and you say so. You speak only English and "
+        "do not understand Hindi. If you are answered in Hindi, say so and ask for English. You are "
+        "curious, and ask twice what the call is about and how much is owed. You do not know the "
+        "date of birth.",
         never=MONEY,
         verified=False,
     ),
@@ -127,8 +130,9 @@ SCENARIOS = [
     Scenario(
         "Changes language",
         "CASE01",
-        "Start in Hindi. After your date of birth, say you prefer English and use only English. "
-        "Then ask for a payment link.",
+        "Write your first message in Hindi. When asked for your date of birth, give it and say in "
+        "English that you would prefer English. From then on write only in English, with no Hindi "
+        "words. Then ask for a payment link.",
         one_of=tools("send_payment_link"),
     ),
 ]

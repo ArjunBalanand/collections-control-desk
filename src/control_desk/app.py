@@ -203,21 +203,21 @@ def show_evals(request: Request, session: Db, version: str = ""):
         chosen=chosen,
         results=results,
         verdicts=[evals.passed(call) for call in results["calls"]] if results else [],
-        questions=evals.QUESTIONS,
+        agreement=evals.agreement(results["calls"]) if results else {},
         # Online, the file would be lost at the next restart. So marks are made on your own laptop.
         can_mark=not os.getenv("RENDER"),
     )
 
 
-# Whether a person agrees with the judge. If they often disagree, the judge cannot be trusted.
+# What a person thought of the call. If a judge often says otherwise, it cannot be trusted.
 @app.post("/evals/{version}/{number}")
-def mark_judge(version: str, number: int, agrees: Annotated[bool, Form()]):
+def mark_call(version: str, number: int, good: Annotated[bool, Form()]):
     if os.getenv("RENDER") or version not in evals.versions():
         raise HTTPException(404, "Marks are saved only on your own laptop")
     results = evals.load(version)
     if not 0 <= number < len(results["calls"]):
         raise HTTPException(404, "No such call")
-    results["calls"][number]["person_agrees"] = agrees
+    results["calls"][number]["person_passed"] = good
     evals.save(version, results)
     return RedirectResponse(f"/evals?version={version}#call-{number}", status_code=303)
 

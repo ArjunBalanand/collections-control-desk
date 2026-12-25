@@ -55,8 +55,9 @@ Voice calls need a public link, because Sarvam must be able to reach the tools.
 uv run python -m control_desk.evals.run
 ```
 
-This needs your Sarvam key. Fifteen pretend customers talk to the agent. Read the results on the Evals
-page, and mark whether you agree with the judge.
+This needs your Sarvam key. With an OpenAI key as well, GPT is the main judge. Fifteen pretend customers
+talk to the agent, which takes about five minutes. On the Evals page, read each call and mark it yourself.
+Then the page shows what the judges said.
 
 ## See it fail safely
 
@@ -72,7 +73,8 @@ The numbers a bank would choose, such as calls per day, are in `bank_policy.py`.
 ## Not built yet
 
 - A real voice call. The connection has only been tested with a stand-in for Sarvam
-- A first eval run. The code is tested with scripted models, but no real results exist yet
+- Evals on real recorded calls. The model has only been tried on pretend customers, in text. On 25 December
+  2026 prompt v6 passed 9 of 15, and what still goes wrong is in `DECISIONS.md`
 
 See [DECISIONS.md](DECISIONS.md) for the reasons behind each choice, and the
 [code tour](docs/code-tour.md) for an explanation of every file.
