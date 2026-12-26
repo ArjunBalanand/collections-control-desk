@@ -83,7 +83,13 @@ If Sarvam Voice Agents does not work well enough, we will add speech to the text
   they had lost their job before the identity check. The ticket was refused, correctly, and the agent
   never came back to it. Now the identity check reminds the agent. If the call still ends without the
   ticket, our code passes the case to a person, which stops further calls. This works only if the agent tried to
-  open the ticket at least once. If it never tried, only the transcript shows it.
+  open the ticket at least once.
+- **A call where nothing was done goes to a person.** In a later call the agent said "I will take a moment to
+  pass this information to my team" and never tried a tool, so the rule above saw nothing. Now, if the
+  customer was verified and the call ends with nothing done, a person reads it. We check what the agent did and
+  not what it said, so this works in any language. The cost is that some harmless calls also go to a person, and
+  no more calls are made until they have looked. One gap is left: if the agent did one thing, such as sending
+  a link, and forgot another, only the transcript shows it.
 - **The desk saves the greeting when the call connects.** Sarvam does not send it back, and it is the
   line that says this is an AI and the call is recorded. The record shows what we asked Sarvam to play.
 
@@ -287,6 +293,7 @@ Huang, Yang and Zhang, "How Good is AI at Twisting Arms?",
 | The model keeps asking for tools | It is cut off after six steps for one customer message |
 | A reply breaks a rule | It is stopped and rewritten once. A second failure goes to a person |
 | A ticket was refused and the agent never opened it | When the call ends, the case goes to a person |
+| The agent said it would help and did nothing | The same: when the call ends, the case goes to a person |
 | The voice agent says something wrong | It is flagged and a person follows up. It cannot be unsaid |
 | Sarvam's voice service does not answer | The page says so, and the call can be tried again or held in text |
 | Someone without the token calls our tools | Refused. With no token set on the server, everyone is refused |

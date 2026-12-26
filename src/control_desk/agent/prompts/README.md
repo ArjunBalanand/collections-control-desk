@@ -86,9 +86,22 @@ lists them.
 One later change outside the file, on 26 December: the facts for the call now name the next seven days.
 In a real voice call the model took Monday as 29 December, when it was the 28th.
 
+## voice-4.md (26 December 2026)
+
+Now in use. In a real call to Meena, the agent said "I will take a moment to pass this information to my
+team" and never opened a ticket. It has not been tried in a real call yet.
+
+| Part | Why it is there |
+| --- | --- |
+| "Use the tool first, then speak" | Earlier versions asked for "a moment" first, to cover a silence. The agent could say it and stop there. A tool takes far less than a second, so there is little silence to cover |
+| Open the ticket before answering | A job loss is the news that must not be forgotten |
+
+The part that matters is in the code again. If a verified customer's call ends with nothing done, `finish` in
+`calls.py` passes the case to a person.
+
 ## voice-3.md (26 December 2026)
 
-Now in use. In a real call, Arjun played Meena and said she had lost her job before the identity check.
+In a real call, Arjun played Meena and said she had lost her job before the identity check.
 
 | Part | Why it is there |
 | --- | --- |

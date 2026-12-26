@@ -131,6 +131,30 @@ def test_a_problem_told_before_the_identity_check_is_not_lost(
     assert "Start the call" not in page.get("/cases/CASE03").text
 
 
+def test_a_call_where_the_agent_only_talked_goes_to_a_person(
+    page, session_maker, voice_call, tool, hear
+):
+    """From a real call. The agent said it would pass this on, and never used a tool."""
+    tool("verify_customer", speaking_to_customer=True, birth_date="1983-03-03")
+    hear("user", "I lost my job and I do not think I can pay. What can I do?")
+    hear("bot", "I am so sorry to hear that. I will take a moment to pass this to my team.")
+    page.post(f"/calls/{voice_call}/end")
+    call = load(session_maker, voice_call)[0]
+    assert "nothing done for the customer" in call.needs_person
+    assert call.outcome == "handed to a person"
+    assert "Start the call" not in page.get("/cases/CASE03").text
+
+
+def test_a_call_that_ended_before_the_identity_check_can_be_tried_again(
+    page, session_maker, voice_call, hear
+):
+    """Someone who hangs up at once has told us nothing, so no person is needed."""
+    hear("user", "Hello?")
+    page.post(f"/calls/{voice_call}/end")
+    call = load(session_maker, voice_call)[0]
+    assert call.needs_person is None and call.outcome == "no commitment"
+
+
 @pytest.mark.parametrize(
     "finish_with",
     [

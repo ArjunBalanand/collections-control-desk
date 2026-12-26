@@ -254,6 +254,10 @@ class CallStore:
                 f"The call ended before a {unfinished} ticket was opened. Read the call"
             )
         done = self.tools_done(call)
+        # The agent may also say it will help and then do nothing at all. That leaves no refused
+        # ticket to find. So if we know who they are, and nothing was done for them, a person reads it.
+        if call.verified and not done - {"verify_customer"} and not call.needs_person:
+            call.needs_person = "The call ended with nothing done for the customer. Read the call"
         found = [label for tool, label in OUTCOMES if tool in done]
         if call.needs_person and "handed to a person" not in found:
             found.append("handed to a person")
