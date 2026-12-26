@@ -1,6 +1,6 @@
 """Builds what the model sees: the fixed instructions, then the few facts for this call."""
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from ..calls import Call
@@ -8,7 +8,7 @@ from ..calls import Call
 VERSION = "v6"
 PROMPTS = Path(__file__).parent / "prompts"
 INSTRUCTIONS = (PROMPTS / f"{VERSION}.md").read_text(encoding="utf-8")
-VOICE_EXTRAS = (PROMPTS / "voice.md").read_text(encoding="utf-8")
+VOICE_EXTRAS = (PROMPTS / "voice-2.md").read_text(encoding="utf-8")
 
 # Fixed lines are written here and not by the model. They must be right every time: that this is
 # an AI, that the call is recorded, and that nothing about a loan is said yet.
@@ -45,12 +45,24 @@ def greeting(name: str, language: str) -> str:
     return fixed_line(GREETINGS, language).format(name=name)
 
 
+def today_and_coming_days(today: date) -> str:
+    """Today's date, then the next seven days by name.
+
+    Models are bad at calendars. In a real voice call, "Monday" was taken as the 29th when it was
+    the 28th, and that promise was saved. Now the model only has to look the day up.
+    """
+    coming = []
+    for days_ahead in range(1, 8):
+        coming.append(f"{today + timedelta(days=days_ahead):%A %d %B}")
+    return f"{today:%A, %d %B %Y}. The next seven days are: {', '.join(coming)}"
+
+
 def system_message(name: str, language: str, today: date, greeting: str) -> dict:
     # No amount, product or due date here. The model learns those only from verify_customer.
     facts = (
         "\n# This call\n"
         f"- Customer's name: {name}\n"
-        f"- Today: {today:%A, %d %B %Y}\n"
+        f"- Today: {today_and_coming_days(today)}\n"
         f'- You have already opened the call by saying: "{greeting}"\n'
         # Last, and worded as the past, because "usual language: Hindi" pulled the model back to it.
         f"- That greeting was in {_greeting_language(language)}. From now on, the customer's own "
@@ -64,7 +76,7 @@ VOICE_VARIABLES = {
     "call_id": "Which call this is on the desk. Hide it from the model; only the tools need it",
     "customer_name": "The customer's name",
     "customer_language": "The language to start in",
-    "today": "Today's date, so the agent can work out what Friday means",
+    "today": "Today's date and the next seven days, so the agent can look up what Friday means",
 }
 
 
@@ -88,7 +100,7 @@ def voice_start(call: Call) -> dict:
             "call_id": call.id,
             "customer_name": call.customer_name,
             "customer_language": language,
-            "today": f"{call.started_at:%A, %d %B %Y}",
+            "today": today_and_coming_days(call.started_at.date()),
         },
         "initial_language_name": language,
         "initial_bot_message": greeting(call.customer_name, language),

@@ -70,6 +70,11 @@ If Sarvam Voice Agents does not work well enough, we will add speech to the text
   named in its settings. In a first real call we had named none. The agent knew the check was done
   but, as far as we can tell, saw no details, and said 15,000 rupees due on 28 December. The truth was 18,200
   due on 12 December. The reply check flagged the amount for a person. It does not check dates, so it missed that.
+- **Our code works out the calendar, not the model.** In a real call it took "Monday" as 29 December. It was
+  the 28th, the customer agreed, and the wrong day was saved. Both agents now get a list of the next seven days.
+- **The agent must give the result before it hangs up.** In the same call it saved the promise, sent the link and
+  ended the call in one turn, with no goodbye. That is now an instruction, so it can still be ignored.
+  Before production, count the calls that end this way.
 - **The desk saves the greeting when the call connects.** Sarvam does not send it back, and it is the
   line that says this is an AI and the call is recorded. The record shows what we asked Sarvam to play.
 

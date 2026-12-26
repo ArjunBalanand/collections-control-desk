@@ -128,7 +128,9 @@ fills the panel on the call page.
 which version is in use, now `v6.md`. The README beside them gives the reason for each part.
 
 **`agent/prompt.py`** joins those instructions to the facts for this call. It also holds the lines
-that a model must not improvise, such as the greeting that says it is an AI.
+that a model must not improvise, such as the greeting that says it is an AI. `today_and_coming_days`
+names the next seven days, because the model once got the date of "Monday" wrong. For voice, the file
+also adds `voice-2.md`, a few rules about speaking aloud.
 
 **`agent/model.py`** is the only file that talks to Sarvam. `chat` sends the conversation, tries
 once more if the network fails, and turns the answer into a `ModelReply`. Every kind of failure
@@ -199,7 +201,8 @@ the five messages between the browser, the desk and Sarvam.
 - `ended` closes the call when Sarvam says it is over, even if the browser was closed.
 - `show_setup` lists what to enter in Voice Agents, made from the same tools and prompt.
 
-**`static/fresh.js`** loads the worklist or a case again when you come back to it. **`static/call.js`** runs the call page in the browser. `startText` and `startVoice` are its two halves.
+**`static/fresh.js`** loads the worklist or a case again when you come back to it. **`static/call.js`** runs the call page in the browser. `startText` and `startVoice` are its two halves. When Sarvam ends a call, `letItFinish` waits for the
+last words to play before the page closes it.
 It is JavaScript, because browsers do not run Python. **`static/sarvam-voice.js`** is Sarvam's own code
 for sound. We did not write it and you do not need to read it.
 

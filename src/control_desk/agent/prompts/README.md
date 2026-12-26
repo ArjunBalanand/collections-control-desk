@@ -83,9 +83,21 @@ Arjun marked all fifteen v5 calls before seeing the judges' answers. These chang
 Most of v6 is in the tools' answers, because the model reads those just before it speaks. `DECISIONS.md`
 lists them.
 
+One later change outside the file, on 26 December: the facts for the call now name the next seven days.
+In a real voice call the model took Monday as 29 December, when it was the 28th.
+
+## voice-2.md (26 December 2026)
+
+Now in use. It is voice.md with a new ending, after a real call to Ravi.
+
+| Part | Why it is there |
+| --- | --- |
+| "Never use a tool and end the call in the same turn" | The agent saved a promise, sent a link and hung up in one go. He never heard the result |
+| Ask, wait for the answer, say goodbye, then end | voice.md said this in one line, and the agent skipped most of it |
+
 ## voice.md
 
-Added to the end of the instructions for voice calls only. Speech brings mistakes that text does not.
+The first version. Added to the end of the instructions for voice calls only. Speech brings mistakes that text does not.
 
 | Part | Why it is there |
 | --- | --- |

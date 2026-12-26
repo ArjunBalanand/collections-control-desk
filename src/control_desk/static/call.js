@@ -66,6 +66,7 @@ function startVoice() {
   const light = document.getElementById("light");
   const LABELS = { connecting: "Connecting", listening: "Listening to you", speaking: "The agent is speaking" };
   let agent = null, finished = false, endedBySarvam = false;
+  let soundEnds = 0;  // when the speech we have received so far will finish playing
   let saving = Promise.resolve();  // lines are saved one after another, so they stay in order
 
   // The desk decides when a call is over. This also covers a kill switch pressed on another screen.
@@ -80,6 +81,13 @@ function startVoice() {
     location.reload();
   }
 
+  // Sarvam can end the call while its last words are still playing. Wait for them, but not for ever.
+  async function letItFinish() {
+    const latest = Date.now() + 15000;
+    soundEnds = Math.max(soundEnds, Date.now());
+    while (Date.now() < latest && Date.now() < soundEnds + 800) await wait(100);
+  }
+
   function heard(message) {
     const text = (message.content || "").trim();
     if (!text) return;
@@ -87,7 +95,7 @@ function startVoice() {
     saving = saving.then(async () => {
       const answer = await fetch(address + "/heard", { method: "POST", body });
       if (!answer.ok) throw new Error();
-      if ((await answer.json()).stop) finish(false);
+      if ((await answer.json()).stop && !endedBySarvam) finish(false);
       await refresh();
     }).catch(() => { problem.textContent = "One line could not be saved. The call is still going."; });
   }
@@ -116,6 +124,11 @@ function startVoice() {
           light.dataset.state = now;
         },
         audioLevelCallback: level => light.style.setProperty("--level", Math.min(level.rms * 6, 1)),
+        // Each piece of speech, as it starts to play. Two bytes make one sample of sound.
+        audioCallback: piece => {
+          const samples = (piece.audio_base64 || "").length * 0.75 / 2;
+          soundEnds = Math.max(soundEnds, Date.now()) + samples / 22050 * 1000;
+        },
         endCallback: () => { endedBySarvam = true; },
       });
       await agent.start();
@@ -134,8 +147,10 @@ function startVoice() {
     // Watch for steps, for a call the desk has closed, and for a line that has dropped.
     while (!finished) {
       await refresh();
-      if (status() !== "active") return finish(false);
-      if (endedBySarvam) return finish(false);
+      if (endedBySarvam || status() !== "active") {
+        await letItFinish();
+        return finish(false);
+      }
       if (!agent.isConnected()) return finish(true);
       await wait(700);
     }
