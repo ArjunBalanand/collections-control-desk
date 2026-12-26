@@ -44,9 +44,9 @@ paise, also as whole numbers.
 
 ## Two ways to talk to the customer, one harness
 
-Both agents are built. On 26 December 2026 the voice agent made its first real calls in the browser, with
-one tool connected: the identity check. The other five tools have only been tested by voice against
-a stand-in for Sarvam. Sarvam Voice Agents runs the voice calls, because it
+Both agents are built. On 26 December 2026 the voice agent made its first real calls in the browser, and
+each of the six tools worked on at least one of them. That is a handful of calls with one tester, so
+it shows that the connection works and not how reliable it is. No call has gone over a phone line. Sarvam Voice Agents runs the voice calls, because it
 already handles turn-taking, interruptions, languages and phone lines. Our own text
 agent shows the loop, the memory and the limits in code we can explain, and will run most tests.
 
@@ -75,6 +75,9 @@ If Sarvam Voice Agents does not work well enough, we will add speech to the text
 - **The agent must give the result before it hangs up.** In the same call it saved the promise, sent the link and
   ended the call in one turn, with no goodbye. That is now an instruction, so it can still be ignored.
   Before production, count the calls that end this way.
+- **Two things still go wrong by voice.** The agent sometimes starts before the customer has finished, even on
+  Sarvam's most patient setting. And it told a customer who had lost their job "please don't worry about the
+  payment right now", which could sound as if the payment is no longer due. Only a person can change that.
 - **The desk saves the greeting when the call connects.** Sarvam does not send it back, and it is the
   line that says this is an AI and the call is recorded. The record shows what we asked Sarvam to play.
 
