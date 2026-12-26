@@ -78,6 +78,12 @@ If Sarvam Voice Agents does not work well enough, we will add speech to the text
 - **Two things still go wrong by voice.** The agent sometimes starts before the customer has finished, even on
   Sarvam's most patient setting. And it told a customer who had lost their job "please don't worry about the
   payment right now", which could sound as if the payment is no longer due. Only a person can change that.
+  The instructions now forbid it, which makes it less likely and not impossible.
+- **A problem the customer mentions is not lost if the agent forgets it.** In a real call the customer said
+  they had lost their job before the identity check. The ticket was refused, correctly, and the agent
+  never came back to it. Now the identity check reminds the agent. If the call still ends without the
+  ticket, our code passes the case to a person, which stops further calls. This works only if the agent tried to
+  open the ticket at least once. If it never tried, only the transcript shows it.
 - **The desk saves the greeting when the call connects.** Sarvam does not send it back, and it is the
   line that says this is an AI and the call is recorded. The record shows what we asked Sarvam to play.
 
@@ -280,6 +286,7 @@ Huang, Yang and Zhang, "How Good is AI at Twisting Arms?",
 | The model asks for a tool that does not exist, or sends bad inputs | It gets the reason and may try again |
 | The model keeps asking for tools | It is cut off after six steps for one customer message |
 | A reply breaks a rule | It is stopped and rewritten once. A second failure goes to a person |
+| A ticket was refused and the agent never opened it | When the call ends, the case goes to a person |
 | The voice agent says something wrong | It is flagged and a person follows up. It cannot be unsaid |
 | Sarvam's voice service does not answer | The page says so, and the call can be tried again or held in text |
 | Someone without the token calls our tools | Refused. With no token set on the server, everyone is refused |

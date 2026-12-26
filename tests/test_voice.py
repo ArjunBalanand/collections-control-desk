@@ -116,6 +116,39 @@ def test_a_claim_with_no_action_is_flagged_for_a_person(page, session_maker, voi
     assert "Start the call" not in page.get("/cases/CASE03").text
 
 
+def test_a_problem_told_before_the_identity_check_is_not_lost(
+    page, session_maker, voice_call, tool
+):
+    """From a real call. The ticket was refused, and the agent never tried again."""
+    refused = tool("open_ticket", kind="hardship", summary="Lost their job last month").json()
+    assert not refused["ok"] and "Nothing has been noted yet" in refused["do_next"]
+    checked = tool("verify_customer", speaking_to_customer=True, birth_date="1983-03-03").json()
+    assert "about a hardship" in checked["do_next"]
+    page.post(f"/calls/{voice_call}/end")
+    call = load(session_maker, voice_call)[0]
+    assert "before a hardship ticket was opened" in call.needs_person
+    assert call.outcome == "handed to a person"
+    assert "Start the call" not in page.get("/cases/CASE03").text
+
+
+@pytest.mark.parametrize(
+    "finish_with",
+    [
+        ("open_ticket", {"kind": "hardship", "summary": "Lost their job last month"}),
+        ("hand_to_human", {"reason": "Lost their job last month"}),
+    ],
+)
+def test_a_ticket_opened_on_the_second_try_needs_no_safety_net(
+    page, session_maker, voice_call, tool, finish_with
+):
+    tool("open_ticket", kind="hardship", summary="Lost their job last month")
+    tool("verify_customer", speaking_to_customer=True, birth_date="1983-03-03")
+    name, inputs = finish_with
+    assert tool(name, **inputs).json()["ok"]
+    page.post(f"/calls/{voice_call}/end")
+    assert "The call ended before" not in str(load(session_maker, voice_call)[0].needs_person)
+
+
 def test_the_kill_switch_hangs_up(page, session_maker, voice_call, tool, hear):
     assert hear("user", "Hello").json() == {"stop": False}
     page.post("/kill-switch", data={"paused": "true"})

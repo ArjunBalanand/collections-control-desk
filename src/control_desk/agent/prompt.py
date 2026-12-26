@@ -8,7 +8,7 @@ from ..calls import Call
 VERSION = "v6"
 PROMPTS = Path(__file__).parent / "prompts"
 INSTRUCTIONS = (PROMPTS / f"{VERSION}.md").read_text(encoding="utf-8")
-VOICE_EXTRAS = (PROMPTS / "voice-2.md").read_text(encoding="utf-8")
+VOICE_EXTRAS = (PROMPTS / "voice-3.md").read_text(encoding="utf-8")
 
 # Fixed lines are written here and not by the model. They must be right every time: that this is
 # an AI, that the call is recorded, and that nothing about a loan is said yet.

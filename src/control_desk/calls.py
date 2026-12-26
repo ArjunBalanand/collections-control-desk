@@ -202,6 +202,25 @@ class CallStore:
         reminder = any("reminder_on" in step.detail["result"] for step in worked)
         return {step.name for step in worked} | ({"reminder"} if reminder else set())
 
+    def unfinished_ticket(self, call: Call) -> str | None:
+        """The kind of ticket the agent tried to open and never did, such as "hardship".
+
+        A customer said they had lost their job before giving a date of birth. The ticket was refused,
+        as it should be, and the agent never tried again. Nobody at the bank would have known.
+        """
+        kind = None
+        for step in self.steps(call):
+            if step.name == "open_ticket" and not step.ok:
+                # The kind can be missing or wrong, if that is why the tool refused.
+                inputs = step.detail["inputs"]
+                kind = "problem"
+                for possible in ("hardship", "dispute", "complaint"):
+                    if f'"{possible}"' in inputs:
+                        kind = possible
+            elif step.name in ("open_ticket", "hand_to_human") and step.ok:
+                kind = None  # a person knows about it now
+        return kind
+
     def claim_turn(self, call: Call) -> bool:
         """Allow one reply at a time. A double click must not run the agent twice.
 
@@ -227,6 +246,13 @@ class CallStore:
         """Close a call. The outcome comes from what the tools did, not from what was said."""
         if call.status != "active":
             return
+        # A safety net that does not depend on the model: an unfinished ticket goes to a person,
+        # which also stops further calls.
+        unfinished = self.unfinished_ticket(call)
+        if unfinished and not call.needs_person:
+            call.needs_person = (
+                f"The call ended before a {unfinished} ticket was opened. Read the call"
+            )
         done = self.tools_done(call)
         found = [label for tool, label in OUTCOMES if tool in done]
         if call.needs_person and "handed to a person" not in found:

@@ -122,6 +122,8 @@ fills the panel on the call page.
 
 - `claim_turn` makes sure only one reply runs at a time.
 - `finish` closes the call and works out the outcome from which tools succeeded.
+- `unfinished_ticket` finds a ticket that was refused and never opened. `finish` then passes the case to a
+  person, so a customer's problem is not lost when the agent forgets it.
 - `close_abandoned` closes calls that have been silent for ten minutes, as when a line drops.
 
 **`agent/prompts/`** holds the instructions the model reads, one file for each version. `prompt.py` says
@@ -130,7 +132,7 @@ which version is in use, now `v6.md`. The README beside them gives the reason fo
 **`agent/prompt.py`** joins those instructions to the facts for this call. It also holds the lines
 that a model must not improvise, such as the greeting that says it is an AI. `today_and_coming_days`
 names the next seven days, because the model once got the date of "Monday" wrong. For voice, the file
-also adds `voice-2.md`, a few rules about speaking aloud.
+also adds `voice-3.md`, a few rules about speaking aloud.
 
 **`agent/model.py`** is the only file that talks to Sarvam. `chat` sends the conversation, tries
 once more if the network fails, and turns the answer into a `ModelReply`. Every kind of failure

@@ -221,6 +221,14 @@ def verify_customer(ctx: Context, inputs: VerifyInputs) -> Result:
             "This is the reminder call. Remind them of the amount and the day they chose, and ask "
             "if anything has changed. Do not ask them to pay sooner."
         )
+    # They may have told us about a problem before the check. This comes last, because it matters more
+    # than anything above.
+    unfinished = CallStore(ctx.session).unfinished_ticket(call)
+    if unfinished:
+        details["do_next"] = (
+            f"They already told you about a {unfinished}, and it is not recorded yet. Call open_ticket "
+            "now, before you say anything else. Do not ask for payment."
+        )
     return done("Identity confirmed. Loan details released to the agent", verified=True, **details)
 
 
@@ -455,7 +463,12 @@ def send_payment_link(ctx: Context, inputs: NoInputs) -> Result:
 def open_ticket(ctx: Context, inputs: TicketInputs) -> Result:
     # Anyone may complain. Talking about hardship or a dispute would reveal the loan.
     if inputs.kind != "complaint" and not ctx.call.verified:
-        return refuse("The customer is not verified", "Verify them first, or call hand_to_human.")
+        return refuse(
+            "The customer is not verified",
+            "Nothing has been noted yet, so do not say that it has. Say you are sorry, and that you "
+            "need to check who they are before you can help. Verify them, then call open_ticket "
+            "again. If they cannot be verified, call hand_to_human.",
+        )
     ticket = GrievanceDesk(ctx.session).raise_ticket(
         ctx.loan().id, inputs.kind, without_birth_date(inputs.summary), ctx.now
     )

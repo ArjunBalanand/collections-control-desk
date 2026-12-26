@@ -86,9 +86,22 @@ lists them.
 One later change outside the file, on 26 December: the facts for the call now name the next seven days.
 In a real voice call the model took Monday as 29 December, when it was the 28th.
 
+## voice-3.md (26 December 2026)
+
+Now in use. In a real call, Arjun played Meena and said she had lost her job before the identity check.
+
+| Part | Why it is there |
+| --- | --- |
+| "Use the tool in that same turn" | The agent said "I will take a moment to raise a request", did nothing, and both sides waited until the call ended |
+| A problem told before the identity check | The agent promised to note it down, and then had to take that back |
+| "Never tell them not to worry about the payment" | It said this in two calls. It sounds as if the payment is no longer due |
+
+The part that matters is in the code. If a ticket was refused and never opened, `finish` in `calls.py` passes
+the case to a person.
+
 ## voice-2.md (26 December 2026)
 
-Now in use. It is voice.md with a new ending, after a real call to Ravi.
+It is voice.md with a new ending, after a real call to Ravi.
 
 | Part | Why it is there |
 | --- | --- |
