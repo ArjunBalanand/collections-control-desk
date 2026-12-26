@@ -134,7 +134,7 @@ class CallStore:
         )
         self.session.add(call)
         self.session.flush()
-        # A voice call has no greeting yet. It is saved when it has been spoken.
+        # A voice call has no greeting yet. voice.py saves it when the call connects.
         if greeting:
             self.add_message(call, {"role": "assistant", "content": greeting})
         AuditStore(self.session).add(

@@ -23,6 +23,8 @@
 
 <h2>Tools</h2>
 <p>Each one also needs a bearer token, saved as a secret in Voice Agents. It is the value of DESK_TOOL_TOKEN on this server.</p>
+<p>After pasting a command, set X-Call-Id to "Agent variable" (call_id), and every field in the body to "Let the agent decide".
+Under "Send fields from the API response to the agent", enter only the field <b>result</b>. If that is left empty, the agent cannot see the answer and may make one up.</p>
 {% for tool, curl in tools %}
 <h3>{{ tool.name }}</h3>
 <p>{{ tool.description }}</p>

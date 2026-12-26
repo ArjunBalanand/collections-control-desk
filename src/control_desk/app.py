@@ -99,7 +99,7 @@ def start_call(
         if not row.decision.may_call:
             return RedirectResponse(f"/cases/{case_id}", status_code=303)
         name, language = row.facts.customer_name, row.facts.language
-        # In a voice call the greeting is saved once it has been spoken.
+        # In a voice call the greeting is saved when the call connects.
         greeting = prompt.greeting(name, language) if channel == "text" else None
         call = store.start(case_id, name, language, prompt.VERSION, greeting, channel)
     return RedirectResponse(f"/calls/{call.id}", status_code=303)

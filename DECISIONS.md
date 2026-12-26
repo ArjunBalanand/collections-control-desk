@@ -44,8 +44,9 @@ paise, also as whole numbers.
 
 ## Two ways to talk to the customer, one harness
 
-The text agent is built. The desk's side of the voice agent is built and tested against a stand-in
-for Sarvam, but it has not yet made a real call. Sarvam Voice Agents runs the voice calls, because it
+Both agents are built. On 26 December 2026 the voice agent made its first real calls in the browser, with
+one tool connected: the identity check. The other five tools have only been tested by voice against
+a stand-in for Sarvam. Sarvam Voice Agents runs the voice calls, because it
 already handles turn-taking, interruptions, languages and phone lines. Our own text
 agent shows the loop, the memory and the limits in code we can explain, and will run most tests.
 
@@ -65,6 +66,12 @@ If Sarvam Voice Agents does not work well enough, we will add speech to the text
   number comes from the desk, and the model never chooses it.
 - **A refusal is a normal answer, not an error.** The model must be able to read the reason.
 - **Voice gets no loan facts at the start,** exactly like the text agent.
+- **Every tool answer is repeated in one field, `result`.** Voice Agents shows the model only the fields
+  named in its settings. In a first real call we had named none. The agent knew the check was done
+  but, as far as we can tell, saw no details, and said 15,000 rupees due on 28 December. The truth was 18,200
+  due on 12 December. The reply check flagged the amount for a person. It does not check dates, so it missed that.
+- **The desk saves the greeting when the call connects.** Sarvam does not send it back, and it is the
+  line that says this is an AI and the call is recorded. The record shows what we asked Sarvam to play.
 
 **What we gave up:** in text, a bad reply is stopped before it is sent. In voice, Sarvam has already
 spoken by the time we read the line. The desk can only flag it and pass the case to a person. This is

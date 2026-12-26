@@ -1,5 +1,7 @@
 """The voice connection, with Sarvam faked, and the sign-in."""
 
+import json
+
 import httpx
 import pytest
 
@@ -85,6 +87,14 @@ def test_the_rules_are_the_same_by_voice(tool):
     assert "no tool called" in tool("waive_fee").json()["reason"]
 
 
+def test_the_whole_answer_is_also_in_one_field(tool):
+    """Voice Agents is told to show the agent only this field, so nothing may be missing."""
+    refused = tool("send_payment_link").json()
+    accepted = tool("verify_customer", speaking_to_customer=True, birth_date="1983-03-03").json()
+    for answer in (refused, accepted):
+        assert json.loads(answer.pop("result")) == answer
+
+
 def test_an_empty_box_counts_as_not_given(tool):
     answer = tool("verify_customer", speaking_to_customer=True, birth_date="").json()
     assert answer["reason"] == "No date of birth was given"
@@ -128,6 +138,17 @@ def test_the_browser_never_gets_our_key(page, voice_call):
     assert asked[0].headers["X-API-Key"] == "my-SARVAM_VOICE_API_KEY"
     assert "/orgs/my-SARVAM_ORG_ID/" in str(asked[0].url)
     assert "my-SARVAM" not in page.get(f"/calls/{voice_call}").text
+
+
+def test_the_greeting_is_saved_once_when_the_call_connects(page, session_maker, voice_call):
+    app.dependency_overrides[get_sarvam] = lambda: httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"url": "wss://x"}))
+    )
+    for _ in range(2):  # the second time is a customer who connects again
+        page.get(f"/calls/{voice_call}/voice/url")
+    call, messages, _ = load(session_maker, voice_call)
+    greeting = prompt.voice_start(call)["initial_bot_message"]
+    assert messages == [{"role": "assistant", "content": greeting}]
 
 
 @pytest.mark.parametrize("problem", [httpx.Response(403, text="key abc"), httpx.ReadTimeout("")])

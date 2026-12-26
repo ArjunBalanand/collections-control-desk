@@ -190,9 +190,11 @@ which spaces out our requests because Sarvam allows 60 a minute.
 **`voice.py`** is where Sarvam Voice Agents meets the desk. The drawing at the top of the file shows
 the five messages between the browser, the desk and Sarvam.
 
-- `connect` gets a one-time address from Sarvam, so that our key never reaches the browser.
+- `connect` gets a one-time address from Sarvam, so that our key never reaches the browser. It also saves
+  the greeting, because Sarvam plays it but does not send it back to us.
 - `check_token` refuses anyone who does not have our token.
 - `use_tool` runs one of the same six tools. It finds the call by the number Sarvam sends back.
+  The whole answer is repeated in one field, `result`, which is the only one Voice Agents is told to show.
 - `heard` saves each spoken line and checks what the agent said. It also hangs up after a kill switch.
 - `ended` closes the call when Sarvam says it is over, even if the browser was closed.
 - `show_setup` lists what to enter in Voice Agents, made from the same tools and prompt.

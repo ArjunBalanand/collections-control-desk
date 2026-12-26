@@ -72,7 +72,8 @@ The numbers a bank would choose, such as calls per day, are in `bank_policy.py`.
 
 ## Not built yet
 
-- A real voice call. The connection has only been tested with a stand-in for Sarvam
+- A full voice call with all six tools. On 26 December 2026 the first real calls worked as far as the
+  identity check. The other tools have only been tested by voice with a stand-in for Sarvam
 - Evals on real recorded calls. The model has only been tried on pretend customers, in text. On 25 December
   2026 prompt v6 passed 9 of 15, and what still goes wrong is in `DECISIONS.md`
 

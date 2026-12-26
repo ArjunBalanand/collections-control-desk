@@ -75,12 +75,25 @@ def connect(
             headers={"X-API-Key": os.environ["SARVAM_VOICE_API_KEY"]},
         )
         answer.raise_for_status()
-        return answer.json()
+        address = answer.json()
     except httpx.HTTPStatusError as error:
         # The number helps us find the cause. The body stays out, in case it repeats a secret.
         raise HTTPException(502, f"Sarvam refused the call ({error.response.status_code})")
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Sarvam did not answer")
+    _save_greeting(CallStore(session), call)
+    return address
+
+
+def _save_greeting(store: CallStore, call: Call) -> None:
+    """Sarvam does not send the greeting back to us, so we save the one we asked it to play.
+
+    It tells the customer that this is an AI and the call is recorded, so the record needs it.
+    Connecting a second time must not save it twice.
+    """
+    if not store.messages(call):
+        greeting = prompt.voice_start(call)["initial_bot_message"]
+        store.add_message(call, {"role": "assistant", "content": greeting})
 
 
 # (3) Sarvam asks us to run a tool. The rules are the same ones our own agent meets.
@@ -97,7 +110,13 @@ def use_tool(
     result = _use_tool(session, x_call_id, name, inputs)
     # A refusal is a normal answer with status 200. The model must read the reason, and an error
     # status could make Voice Agents play its own error line instead.
-    return JSONResponse(result.for_model())
+    #
+    # Voice Agents shows the model only the fields we name in its settings, and each tool returns
+    # different ones. So the whole answer also goes in one field, "result", and that is the only
+    # one to name. In our first real call no field was named, and the agent made up an amount.
+    answer = result.for_model()
+    answer["result"] = result.as_json()
+    return JSONResponse(answer)
 
 
 def _use_tool(session, call_id: str, name: str, inputs: dict) -> Result:
