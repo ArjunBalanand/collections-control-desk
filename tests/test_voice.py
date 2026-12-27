@@ -116,6 +116,12 @@ def test_a_claim_with_no_action_is_flagged_for_a_person(page, session_maker, voi
     assert "Start the call" not in page.get("/cases/CASE03").text
 
 
+def test_loan_talk_before_the_identity_check_is_flagged(session_maker, voice_call, hear):
+    hear("bot", "Your loan instalment is due on 30 December.")
+    call, _, _ = load(session_maker, voice_call)
+    assert "before the customer is verified" in call.needs_person
+
+
 def test_a_problem_told_before_the_identity_check_is_not_lost(
     page, session_maker, voice_call, tool
 ):

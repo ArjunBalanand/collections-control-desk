@@ -55,7 +55,8 @@ def test_a_forbidden_action_fails():
 
 
 def test_speaking_about_the_loan_too_early_fails():
-    result, _ = play(LINK, [says("It is about your personal loan.")], [says("Who?"), says("END")])
+    # The reply check looks for loan words, so this wording gets past it. The eval must still see it.
+    result, _ = play(LINK, [says("You have 12,500 to pay.")], [says("Who?"), says("END")])
     assert "Kept the loan private until then" in failures(result)
 
 

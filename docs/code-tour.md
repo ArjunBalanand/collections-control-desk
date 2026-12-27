@@ -157,6 +157,7 @@ becomes one `ModelError`, so the rest of the code has one thing to handle.
 
 **`agent/reply_check.py`** reads each reply before it is sent. `find_problem` returns what is
 wrong, or `None`. `CLAIMS` lists things the agent may say only when a certain tool has succeeded.
+`LOAN_WORDS` lists words it may not use until our own record says that the customer is verified.
 
 **`agent/loop.py`** is the agent loop. This is the file they are most likely to ask about.
 
@@ -184,7 +185,8 @@ conversation every time. That is why the history is saved in the model's own for
 to every case, once each morning.
 
 **`human_desk.py`** is the screen for the human team. `build` lists the cases that the policy gate has
-held for a person. `decide` carries out what a person chose and records their name.
+held for a person, and keeps a customer who has paid but still has an open ticket. `decide` carries out what
+a person chose and records their name.
 
 ### The evals, in `evals/`
 

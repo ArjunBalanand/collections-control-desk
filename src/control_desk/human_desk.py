@@ -42,11 +42,16 @@ class Item:
 
 
 def build(session: Session, policy: BankPolicy) -> list[Item]:
-    # The policy gate already decides who needs a person. The screen asks it and adds no rules.
+    # The policy gate already decides who needs a person. The screen adds one thing, below.
     wanted = (NextStep.HUMAN, NextStep.MATCH_PAYMENT)
     items = []
     for row in worklist.build(session, policy):
-        if row.decision.next_step in wanted:
+        # Paying the loan does not settle a complaint or a job loss. Without this, linking a payment
+        # hid the customer's other tickets, after we had told them that a colleague would call.
+        still_owed_an_answer = row.decision.next_step is NextStep.NOTHING_DUE and (
+            row.facts.open_ticket is not None or row.facts.waiting_for_person is not None
+        )
+        if row.decision.next_step in wanted or still_owed_an_answer:
             ticket = GrievanceDesk(session).open_ticket(row.facts.loan_id)
             items.append(Item(row, ticket, _payments_to_confirm(session, row.facts, ticket)))
     return items

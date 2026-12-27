@@ -118,8 +118,9 @@ def _run(session, store, call, model, policy) -> None:
             problem = "The reply was cut off"
         else:
             # tools_done lists every tool that really succeeded on this call, so the check can
-            # catch a reply that claims something was done when it was not.
-            problem = find_problem(reply.text, history, store.tools_done(call))
+            # catch a reply that claims something was done when it was not. call.verified lets it
+            # stop any talk of the loan before the date of birth has been checked.
+            problem = find_problem(reply.text, history, store.tools_done(call), call.verified)
 
         if problem is None:
             # The good ending: send the reply and stop the loop.

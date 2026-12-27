@@ -157,7 +157,7 @@ def heard(
 
 def _check_spoken(store: CallStore, call: Call, text: str) -> None:
     """The same check as for text. It is too late to stop the line, so a person follows up."""
-    if problem := find_problem(text, store.messages(call), store.tools_done(call)):
+    if problem := find_problem(text, store.messages(call), store.tools_done(call), call.verified):
         store.add_step(
             call, "guardrail", "said and flagged", False, problem, {"spoken_reply": text}
         )

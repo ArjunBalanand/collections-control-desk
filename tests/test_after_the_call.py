@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import pytest
+from conftest import says, uses
 from test_policy_gate import CALLABLE
 
 from control_desk import human_desk, worklist
@@ -115,6 +116,33 @@ def test_the_desk_lists_exactly_the_cases_that_need_a_person(session_maker):
     with session_maker() as session:
         listed = {item.row.case_id for item in human_desk.build(session, POLICY)}
     assert listed == {f"CASE{n:02}" for n in (2, 5, 6, 8, 9, 11, 12)}
+
+
+def test_a_complaint_stays_on_the_desk_after_the_payment_is_linked(page, model, session_maker):
+    """From a real call: "I paid, I have lost my job, and your last caller was rude"."""
+    address = page.post("/cases/CASE03/call").url.path
+    model.will(
+        uses("verify_customer", speaking_to_customer=True, birth_date="1983-03-03"),
+        uses("check_payment", reference="7752"),
+        uses("open_ticket", kind="hardship", summary="Lost their job"),
+        uses("open_ticket", kind="complaint", summary="The last caller was rude"),
+        says("I am sorry to hear all of that."),
+    )
+    page.post(f"{address}/say", data={"text": "All three at once"})
+    page.post(f"{address}/end")
+
+    def card():
+        with session_maker() as session:
+            items = {item.row.case_id: item for item in human_desk.build(session, POLICY)}
+            return items["CASE03"].ticket.kind if "CASE03" in items else None
+
+    assert card() == "payment match"
+    decide(page, "CASE03", "confirm")
+    assert card() == "hardship"
+    decide(page, "CASE03", "done")
+    assert card() == "complaint"
+    decide(page, "CASE03", "done")
+    assert card() is None
 
 
 def test_linking_a_payment_settles_the_loan_and_records_who_did_it(page, session_maker):
