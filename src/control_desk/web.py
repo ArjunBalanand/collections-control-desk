@@ -23,6 +23,8 @@ from .systems.settings import DeskSettings
 # One set of limits for the whole app.
 POLICY = BankPolicy()
 templates = Jinja2Templates(Path(__file__).parent / "templates")
+# Show Hindi as Hindi in the "details" boxes. Without this, each letter appears as a code.
+templates.env.policies["json.dumps_kwargs"] = {"ensure_ascii": False, "sort_keys": True}
 
 
 def get_session():

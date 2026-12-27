@@ -265,6 +265,7 @@ def test_sarvam_is_sent_no_loan_facts(session_maker, voice_call):
 def test_the_agent_is_given_the_coming_days():
     """In a real call the model took Monday as the 29th. It was the 28th."""
     line = prompt.today_and_coming_days(date(2026, 12, 26))
+    assert "Tomorrow is Sunday 27 December" in line
     assert line.startswith("Saturday, 26 December 2026.")
     assert "Monday 28 December" in line and line.endswith("Saturday 02 January")
     text = prompt.system_message("Ravi", "English", date(2026, 12, 26), "Hello")["content"]

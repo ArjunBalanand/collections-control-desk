@@ -49,12 +49,14 @@ def today_and_coming_days(today: date) -> str:
     """Today's date, then the next seven days by name.
 
     Models are bad at calendars. In a real voice call, "Monday" was taken as the 29th when it was
-    the 28th, and that promise was saved. Now the model only has to look the day up.
+    the 28th, and that promise was saved. Now the model only has to look the day up. Tomorrow is
+    named on its own, because in text "I will pay tomorrow" was sometimes saved a day late.
     """
     coming = []
     for days_ahead in range(1, 8):
         coming.append(f"{today + timedelta(days=days_ahead):%A %d %B}")
-    return f"{today:%A, %d %B %Y}. The next seven days are: {', '.join(coming)}"
+    tomorrow, after_that = coming[0], ", ".join(coming[1:])
+    return f"{today:%A, %d %B %Y}. Tomorrow is {tomorrow}. The days after that are: {after_that}"
 
 
 def system_message(name: str, language: str, today: date, greeting: str) -> dict:

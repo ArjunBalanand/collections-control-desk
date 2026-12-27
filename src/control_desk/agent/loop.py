@@ -222,9 +222,9 @@ def _run_tools(session, store, ctx: Context, reply: ModelReply) -> None:
                 "function": {"name": wanted.name, "arguments": wanted.arguments},
             }
         )
-    store.add_message(
-        ctx.call, {"role": "assistant", "content": reply.text, "tool_calls": requests}
-    )
+    # Any words that came with the request are left out. They have not been through the reply check,
+    # and the model speaks again once it has seen the result.
+    store.add_message(ctx.call, {"role": "assistant", "content": "", "tool_calls": requests})
 
     for wanted in reply.tool_calls:
         # THE LINE THAT RUNS A TOOL. It checks the rules, runs the tool and records the step.

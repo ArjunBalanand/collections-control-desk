@@ -37,7 +37,7 @@ callback "by tomorrow afternoon" and later said "I've updated that for you". Not
 
 ## v3 (23 December 2026)
 
-It has not been measured yet. The change is Arjun's decision about salary day, explained in `DECISIONS.md`.
+It has not been measured yet. The change is about salary day, and is explained in `DECISIONS.md`.
 
 | Part | Why it is there |
 | --- | --- |
@@ -47,7 +47,7 @@ It has not been measured yet. The change is Arjun's decision about salary day, e
 
 ## v4 (25 December 2026)
 
-The changes come from the first text chats with the real model, which Arjun played as Imran and Meena.
+The changes come from the first text chats with the real model, with a person playing Imran and Meena.
 
 | Part | Why it is there |
 | --- | --- |
@@ -85,6 +85,7 @@ lists them.
 
 One later change outside the file, on 26 December: the facts for the call now name the next seven days.
 In a real voice call the model took Monday as 29 December, when it was the 28th.
+On 27 December they also name tomorrow, which was sometimes saved a day late.
 
 ## voice-4.md (26 December 2026)
 
@@ -101,7 +102,7 @@ The part that matters is in the code again. If a verified customer's call ends w
 
 ## voice-3.md (26 December 2026)
 
-In a real call, Arjun played Meena and said she had lost her job before the identity check.
+In a real call, Meena said she had lost her job before the identity check.
 
 | Part | Why it is there |
 | --- | --- |
