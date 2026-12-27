@@ -155,6 +155,31 @@ def test_a_call_that_ended_before_the_identity_check_can_be_tried_again(
     assert call.needs_person is None and call.outcome == "no commitment"
 
 
+def test_someone_who_asks_for_a_person_is_not_lost_without_a_birth_date(
+    page, session_maker, voice_call, hear
+):
+    """Seen when replaying the real model. It kept asking for the date of birth, and nobody was told."""
+    hear("user", "I want to talk to a person, not a machine.")
+    hear("bot", "First, please tell me your date of birth.")
+    hear("user", "No. When will a person call me?")
+    page.post(f"/calls/{voice_call}/end")
+    call = load(session_maker, voice_call)[0]
+    assert "before we knew who it was" in call.needs_person
+    assert call.outcome == "handed to a person"
+    assert "Start the call" not in page.get("/cases/CASE03").text
+
+
+def test_someone_else_who_picks_up_does_not_need_a_person(
+    page, session_maker, voice_call, tool, hear
+):
+    hear("user", "I am his brother.")
+    tool("verify_customer", speaking_to_customer=False)
+    hear("user", "He is back at six. Goodbye.")
+    page.post(f"/calls/{voice_call}/end")
+    call = load(session_maker, voice_call)[0]
+    assert call.needs_person is None and call.outcome == "wrong person"
+
+
 @pytest.mark.parametrize(
     "finish_with",
     [

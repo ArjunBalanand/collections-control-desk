@@ -76,8 +76,10 @@ The numbers a bank would choose, such as calls per day, are in `bank_policy.py`.
   that was only a handful of calls with one tester
 - The message from Sarvam when a voice call ends. The desk can receive it, but it is not switched on in Voice
   Agents. Until then, if the customer closes the browser, the desk ends the call after ten silent minutes
-- Evals on real recorded calls. The model has only been tried on pretend customers, in text. On 25 December
-  2026 prompt v6 passed 9 of 15, and what still goes wrong is in `DECISIONS.md`
+- Evals on real recorded calls. Fifteen pretend customers were run three times, in text. The agent took the right
+  action in all 45 calls. On the stricter check, which includes its wording, it passed 9, then 7, then 11 after we
+  gave it an exact sentence for handovers. Scores vary between runs, so this is encouraging but not proof. What
+  still goes wrong is in `DECISIONS.md`
 
 See [DECISIONS.md](DECISIONS.md) for the reasons behind each choice, and the
 [code tour](docs/code-tour.md) for an explanation of every file.

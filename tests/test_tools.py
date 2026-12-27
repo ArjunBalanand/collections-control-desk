@@ -329,7 +329,7 @@ def test_a_dispute_promises_neither_a_time_nor_a_pause(verified):
     result = use(verified, "open_ticket", kind="dispute", summary="Expected 17,000 rupees")
     assert "cannot explain the amount" in result.data["do_next"]
     assert "do not promise that nobody will ask" in result.data["do_next"]
-    assert "do not know the time" in result.data["do_next"]
+    assert "do not know the exact time" in result.data["do_next"]
 
 
 @pytest.mark.parametrize(

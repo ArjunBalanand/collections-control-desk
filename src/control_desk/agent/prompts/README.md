@@ -89,7 +89,7 @@ In a real voice call the model took Monday as 29 December, when it was the 28th.
 ## voice-4.md (26 December 2026)
 
 Now in use. In a real call to Meena, the agent said "I will take a moment to pass this information to my
-team" and never opened a ticket. It has not been tried in a real call yet.
+team" and never opened a ticket. On 27 December it worked in two real calls to Meena.
 
 | Part | Why it is there |
 | --- | --- |

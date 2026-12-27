@@ -90,6 +90,10 @@ If Sarvam Voice Agents does not work well enough, we will add speech to the text
   not what it said, so this works in any language. The cost is that some harmless calls also go to a person, and
   no more calls are made until they have looked. One gap is left: if the agent did one thing, such as sending
   a link, and forgot another, only the transcript shows it.
+- **A customer who asks for a person is not lost if they give no date of birth.** On 27 December 2026 we replayed this
+  seven times on the real text model. It kept asking for the date of birth, and no call reached a person. The tool's
+  description now says that no date of birth is needed. Also, if an unverified customer has spoken at least twice and
+  the call ends with nothing done, our code passes it to a person. Someone else who picks up is left out of this.
 - **Two wrong dates of birth go to a person, whatever the agent does.** The code always refused a third try, but it
   only asked the agent to hand over. A test of our own showed that if the agent forgot, nothing leaked, but nobody was
   told and the customer could be called again. Now the code passes the case on at the second wrong date. The tries are
@@ -173,7 +177,7 @@ On 27 December 2026 the text agent did not. It asked for a day, and recorded a p
 the real model with the same instructions, it handed over 15 times out of 15, so this is rare and hard to
 rule out. Two changes followed. The tool descriptions now say what to do with a part payment, which we cannot show made a
 difference. And in some replays the agent handed over and then recorded a promise anyway, so code now refuses a promise
-once a person has the case. The eval scores were measured before these changes.
+once a person has the case. The evals have no story about a part payment, so their scores do not test this.
 
 ## The agent finds a payment, and only a person links it
 
@@ -227,6 +231,20 @@ agreed to run v6 once and stop. Reading its calls showed what is still wrong:
 - It said it had noted a payment day that the tool had refused to save.
 - The earlier check for a day that is too late was not tried, because that call went another way. Only our
   tests cover it. Nor do we know if the agent follows a customer into English before being asked.
+
+**Two more runs (27 December 2026).** The code had changed, so we ran v6 again. It passed 7 of 15, although we had not
+worked on its wording since the 9. Ten of the fifteen stories changed result, so one run says little. In both
+runs the agent said "soon" about a colleague's call. We had told it what not to say, so now the tool gives it the sentence
+to say. In a small test, "soon" fell from 6 of 14 handovers to 1 of 14. The next run passed 11 of 15.
+
+- **In all three runs the agent took the right action in every call,** 45 out of 45. What varies is its wording.
+- **We cannot say that the new sentence caused the 11.** The score moves by a few points without any change.
+- **What still fails** is mostly a promise that is a little too strong, such as "a colleague will clarify the amount".
+  "Soon" was still said in one call.
+- **Before production,** we would write many new stories, run each several times, and have people mark a sample.
+
+The third run was before the change for customers who ask for a person without giving a date of birth. We checked that
+separately, on the real text model: 14 of 14 calls were handed over.
 
 Recorded calls would be better than pretend customers, because real people are less predictable. We have
 none yet, and a bank pilot would provide them.
@@ -348,5 +366,12 @@ All three are in the database. A restart in mid-call loses nothing.
 - **Closing a case.** "Mark as dealt with" only needs a name and a note. The staff member should have to pick a
   result, such as payment found, moved from another loan, failed, or not found. If the money is still due, calls
   should restart only after a person has spoken to the customer. Today they can restart as soon as the case is closed.
+- **Unanswered calls.** After five in a week, a person should look at the case. The number may have changed, or
+  something may be wrong. Today the desk waits, and then may call again.
+- **Old broken promises.** A broken promise should stop counting after a time the bank chooses, or when a person
+  clears it. Today it counts forever, so a customer who once paid three days late always goes to a person.
+- **If our own database fails.** The desk stops and no new call can start, but a voice call already running may
+  carry on without its tools. A bank would need a standby database, tested backups, an alert, and a rule that the
+  agent apologises and ends the call.
 - **Scale.** Gather facts in bulk, and run calls from a queue.
 - **Monitoring.** Watch rule stops, handovers and complaints, and alert when they rise.

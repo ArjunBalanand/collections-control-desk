@@ -89,9 +89,10 @@ def refuse(reason: str, do_next: str) -> Result:
 
 
 # What to say after a case goes to a person. No tool arranges a time, so even "soon" is a guess.
+# We give the sentence to say. Before, we said what not to say, and the agent still said "soon".
 COLLEAGUE_WILL_CONTACT = (
-    "Tell the customer a colleague will contact them. Do not say 'soon'. If they ask when, say you "
-    "do not know the time."
+    "Say this, in the customer's language: 'A colleague will contact you. I do not know the exact "
+    "time.' Say nothing else about when."
 )
 
 
@@ -575,8 +576,10 @@ TOOLS = [
     Tool(
         hand_to_human,
         HandoverInputs,
-        "Use when the customer asks for a person, or when you cannot help. Also use it as soon as the "
-        "customer says they can only pay part of the amount, or wants to split it.",
+        "Use when the customer asks for a person, or when you cannot help. This works before the "
+        "customer is verified. If they ask for a person, use it at once. Do not ask for their date of "
+        "birth first. Also use it as soon as the customer says they can only pay part of the amount, "
+        "or wants to split it.",
         needs_verified=False,
     ),
 ]

@@ -126,6 +126,8 @@ fills the panel on the call page.
   person, so a customer's problem is not lost when the agent forgets it.
 - `finish` also catches an agent that only talked. If the customer was verified and no other tool worked, a
   person reads the call.
+- The same goes for a customer who was never verified, if they spoke at least twice. They may have asked for a
+  person and been asked for a date of birth instead. `customer_lines` counts how often they spoke.
 - `close_abandoned` closes calls that have been silent for ten minutes, as when a line drops.
 
 **`agent/prompts/`** holds the instructions the model reads, one file for each version. `prompt.py` says

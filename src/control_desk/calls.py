@@ -221,6 +221,10 @@ class CallStore:
                 kind = None  # a person knows about it now
         return kind
 
+    def customer_lines(self, call: Call) -> int:
+        """How many times the customer spoke."""
+        return sum(message["role"] == "user" for message in self.messages(call))
+
     def claim_turn(self, call: Call) -> bool:
         """Allow one reply at a time. A double click must not run the agent twice.
 
@@ -255,9 +259,19 @@ class CallStore:
             )
         done = self.tools_done(call)
         # The agent may also say it will help and then do nothing at all. That leaves no refused
-        # ticket to find. So if we know who they are, and nothing was done for them, a person reads it.
-        if call.verified and not done - {"verify_customer"} and not call.needs_person:
-            call.needs_person = "The call ended with nothing done for the customer. Read the call"
+        # ticket to find. So if nothing was done for the customer, a person reads the call.
+        nothing_done = not done - {"verify_customer"}
+        if nothing_done and not call.needs_person:
+            if call.verified:
+                call.needs_person = (
+                    "The call ended with nothing done for the customer. Read the call"
+                )
+            # They may have asked for a person, and been asked for a date of birth instead. One line
+            # is only a "hello", so it does not count. Neither does someone else who picked up.
+            elif not call.wrong_person and self.customer_lines(call) >= 2:
+                call.needs_person = (
+                    "The call ended before we knew who it was, and nothing was done. Read the call"
+                )
         found = [label for tool, label in OUTCOMES if tool in done]
         if call.needs_person and "handed to a person" not in found:
             found.append("handed to a person")
