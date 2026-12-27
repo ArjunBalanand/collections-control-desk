@@ -90,6 +90,14 @@ If Sarvam Voice Agents does not work well enough, we will add speech to the text
   not what it said, so this works in any language. The cost is that some harmless calls also go to a person, and
   no more calls are made until they have looked. One gap is left: if the agent did one thing, such as sending
   a link, and forgot another, only the transcript shows it.
+- **Two wrong dates of birth go to a person, whatever the agent does.** The code always refused a third try, but it
+  only asked the agent to hand over. A test of our own showed that if the agent forgot, nothing leaked, but nobody was
+  told and the customer could be called again. Now the code passes the case on at the second wrong date. The tries are
+  counted for each call, not across calls.
+- **Our record can miss the goodbye.** On 27 December 2026 the agent hung up as it said goodbye. The customer
+  heard it, but the line never reached our page, so it was not saved or checked. Sarvam's own call log has it. We left
+  this alone, because changing how calls end could break calls that work. Before production, Sarvam should send
+  its full transcript when a call ends. The desk can receive that, but it is not switched on or tested.
 - **The desk saves the greeting when the call connects.** Sarvam does not send it back, and it is the
   line that says this is an AI and the call is recorded. The record shows what we asked Sarvam to play.
 
@@ -159,7 +167,13 @@ reminder.
 
 **Not built: part payments.** The payment link and the promise are always for the full amount. Taking part
 of it would mean the model passes an amount to a tool, and the bank must first decide the smallest part it
-accepts and what happens to the rest. If a customer offers a part, the agent can hand over to a person.
+accepts and what happens to the rest. If a customer offers a part, the agent should hand over to a person.
+
+On 27 December 2026 the text agent did not. It asked for a day, and recorded a promise for the full amount. Replayed on
+the real model with the same instructions, it handed over 15 times out of 15, so this is rare and hard to
+rule out. Two changes followed. The tool descriptions now say what to do with a part payment, which we cannot show made a
+difference. And in some replays the agent handed over and then recorded a promise anyway, so code now refuses a promise
+once a person has the case. The eval scores were measured before these changes.
 
 ## The agent finds a payment, and only a person links it
 
@@ -331,5 +345,8 @@ All three are in the database. A restart in mid-call loses nothing.
 - **Follow-up on a schedule.** The host would run it each morning. In the demo a button does.
 - **Linking money.** The payment and the loan are changed together in our one database. Two real
   systems would need a way to finish or undo a half-done change.
+- **Closing a case.** "Mark as dealt with" only needs a name and a note. The staff member should have to pick a
+  result, such as payment found, moved from another loan, failed, or not found. If the money is still due, calls
+  should restart only after a person has spoken to the customer. Today they can restart as soon as the case is closed.
 - **Scale.** Gather facts in bulk, and run calls from a queue.
 - **Monitoring.** Watch rule stops, handovers and complaints, and alert when they rise.

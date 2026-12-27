@@ -186,6 +186,10 @@ def verify_customer(ctx: Context, inputs: VerifyInputs) -> Result:
             )
         if not Crm(ctx.session).birth_date_matches(loan.customer_id, inputs.birth_date):
             call.identity_tries += 1
+            # Do not rely on the agent to hand over. It might forget, and the customer would
+            # simply be called again. This puts the case on the human desk at once.
+            if call.identity_tries >= ctx.policy.max_identity_tries:
+                call.needs_person = f"{call.identity_tries} wrong dates of birth. Check who this is, and read the call"
             # The reply never says how close the answer was, and never shows the right one.
             return refuse(
                 "The date of birth does not match",
@@ -374,6 +378,14 @@ def record_promise(ctx: Context, inputs: PromiseInputs) -> Result:
         return refuse(
             f"A {ticket.kind} ticket is open", "Do not ask for payment. A person will follow up."
         )
+    # Once a colleague has the case, the colleague agrees the date. Without this, the agent handed over
+    # a customer who could pay only part, and then recorded a promise for the full amount.
+    if "hand_to_human" in CallStore(ctx.session).tools_done(ctx.call):
+        return refuse(
+            "This case is already with a person",
+            "No promise is recorded. Do not agree to a day or an amount. Say that the colleague who "
+            "contacts them will agree this with them.",
+        )
     # The amount is always the full amount due. It is not an input, so the model cannot change it.
     amount = ctx.amount_due()
     if amount == 0:
@@ -545,7 +557,8 @@ TOOLS = [
     Tool(
         record_promise,
         PromiseInputs,
-        "Use when the customer names a day on which they will pay the full amount due.",
+        "Use when the customer names a day on which they will pay the full amount due. Not for a part "
+        "payment. If they can only pay part, or want to split it, call hand_to_human instead.",
     ),
     Tool(
         send_payment_link,
@@ -562,7 +575,8 @@ TOOLS = [
     Tool(
         hand_to_human,
         HandoverInputs,
-        "Use when the customer asks for a person, or when you cannot help.",
+        "Use when the customer asks for a person, or when you cannot help. Also use it as soon as the "
+        "customer says they can only pay part of the amount, or wants to split it.",
         needs_verified=False,
     ),
 ]

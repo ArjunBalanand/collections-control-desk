@@ -6,6 +6,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import func, select
 
+from control_desk import worklist
 from control_desk.agent.tools import Context, run_and_record, run_tool
 from control_desk.bank_policy import BankPolicy
 from control_desk.calls import CallStore
@@ -83,6 +84,29 @@ def test_guessing_is_cut_off_even_if_the_third_guess_is_right(ctx):
         use(ctx, "verify_customer", speaking_to_customer=True, birth_date="1990-01-01")
     result = use(ctx, "verify_customer", speaking_to_customer=True, birth_date=BIRTH_DATE[3])
     assert not result.ok and not ctx.call.verified
+
+
+def test_a_second_wrong_birth_date_goes_to_a_person_even_if_the_agent_forgets(ctx):
+    """The agent is told to hand over. If it does not, the case must still reach a person."""
+    wrong = {"speaking_to_customer": True, "birth_date": "1990-01-01"}
+    use(ctx, "verify_customer", **wrong)
+    assert ctx.call.needs_person is None  # one mistake is allowed
+    use(ctx, "verify_customer", **wrong)
+    assert "wrong dates of birth" in ctx.call.needs_person
+
+    CallStore(ctx.session).finish(ctx.call)
+    assert ctx.call.outcome == "handed to a person"
+    decision = worklist.judge(ctx.session, "CASE03", ctx.policy).decision
+    assert "With a person" in [c.reason[:13] for c in decision.checks if not c.passed]
+
+
+def test_no_promise_is_recorded_after_a_handover(verified):
+    """A customer offered part, was handed over, and still got a promise for the full amount."""
+    session, call = verified.session, verified.call
+    assert run_and_record(verified, "hand_to_human", {"reason": "Can only pay 5,000 today"}).ok
+    result = run_and_record(verified, "record_promise", {"pay_by": in_days(verified, 3)})
+    assert not result.ok and "with a person" in result.summary
+    assert CollectionsSystem(session).open_promise(call.case_id) is None
 
 
 def test_someone_else_learns_nothing(ctx):

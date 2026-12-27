@@ -148,6 +148,9 @@ becomes one `ModelError`, so the rest of the code has one thing to handle.
 - `check_payment` looks in three stages: their phone number, then the amount and day, then the last
   four digits of the reference. It asks for the next thing only when it needs it.
 - `run_tool` is the only way to run one. It checks the name, the inputs and the identity first.
+- `record_promise` refuses once the agent has handed the case to a person in that call.
+- `verify_customer` puts the case on the human desk itself after the second wrong date of birth. It does not wait
+  for the agent to hand over.
 - `run_and_record` runs a tool and saves the step. Both the text and the voice agent use it.
 
 **`agent/reply_check.py`** reads each reply before it is sent. `find_problem` returns what is
