@@ -159,7 +159,7 @@ becomes one `ModelError`, so the rest of the code has one thing to handle.
 wrong, or `None`. `CLAIMS` lists things the agent may say only when a certain tool has succeeded.
 `LOAN_WORDS` lists words it may not use until our own record says that the customer is verified.
 
-**`agent/loop.py`** is the agent loop. This is the file they are most likely to ask about.
+**`agent/loop.py`** is the agent loop. This is the heart of the text agent.
 
 ### Follow one message through the loop
 
@@ -275,7 +275,7 @@ itself, because a score is only useful if the scoring is right.
 proves that our code does the right thing whatever the model says. It does not show how good the
 model is. That is the job of the evals.
 
-## Questions they may ask
+## Common questions
 
 **Where is the AI?** Only in the conversation, where the customer can say anything. Whether we may
 call is a rule with a right answer, so it is plain code.
