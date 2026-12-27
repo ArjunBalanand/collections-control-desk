@@ -1,7 +1,7 @@
 # Collections control desk
 
-A take-home project: early loan collections for a bank, with simulated systems. The owner is not a
-programmer and has to explain every part, so clarity matters more than cleverness.
+A take-home project: early loan collections for a bank, with simulated systems. Every part
+should be easy to explain, so clarity matters more than cleverness.
 
 - Read `README.md`, `DECISIONS.md` and `docs/code-tour.md` before changing anything.
 - Run `uv run ruff format .`, `uv run ruff check .` and `uv run pytest` before each commit.
