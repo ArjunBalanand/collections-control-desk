@@ -90,9 +90,11 @@ def refuse(reason: str, do_next: str) -> Result:
 
 # What to say after a case goes to a person. No tool arranges a time, so even "soon" is a guess.
 # We give the sentence to say. Before, we said what not to say, and the agent still said "soon".
+# The kind words come first, because the sentence alone sounded cold in a real call.
 COLLEAGUE_WILL_CONTACT = (
-    "Say this, in the customer's language: 'A colleague will contact you. I do not know the exact "
-    "time.' Say nothing else about when."
+    "First, say something short and kind about what they told you. Then say, in the customer's "
+    "language: 'A colleague will contact you. I do not know the exact time.' Say nothing else about "
+    "when."
 )
 
 

@@ -94,10 +94,17 @@ If Sarvam Voice Agents does not work well enough, we will add speech to the text
   seven times on the real text model. It kept asking for the date of birth, and no call reached a person. The tool's
   description now says that no date of birth is needed. Also, if an unverified customer has spoken at least twice and
   the call ends with nothing done, our code passes it to a person. Someone else who picks up is left out of this.
+  The same day it worked in a real voice call, where the customer went quiet before the identity check.
+- **A quiet customer gets time to answer.** Sarvam's setting asked "are you still on the call?" after 5 seconds and then
+  hung up, which is too quick for someone looking for a payment reference. We set it to 15 and 30 seconds, which are our
+  choices. In a real call it still hung up right after the last message. These settings live in Sarvam, not in this repo.
+- **The exact handover sentence sounded cold.** In a real voice call it was all the agent said to a customer who could pay
+  only part. The tool's answer now asks for a few kind words first. In 20 replays on the text model, "soon" came back once.
 - **Two wrong dates of birth go to a person, whatever the agent does.** The code always refused a third try, but it
   only asked the agent to hand over. A test of our own showed that if the agent forgot, nothing leaked, but nobody was
   told and the customer could be called again. Now the code passes the case on at the second wrong date. The tries are
   counted for each call, not across calls.
+  On 27 December 2026 this worked in a real voice call: two wrong dates, and the case went to a person.
 - **Our record can miss the goodbye.** On 27 December 2026 the agent hung up as it said goodbye. The customer
   heard it, but the line never reached our page, so it was not saved or checked. Sarvam's own call log has it. We left
   this alone, because changing how calls end could break calls that work. Before production, Sarvam should send
